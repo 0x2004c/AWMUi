@@ -1737,8 +1737,6 @@ function Window:buildTitlebar(spec)
 	local left = UI.frame(bar, { Name = "Left", Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, ZIndex = 2 })
 	UI.padding(left, 14)
 	UI.list(left, Enum.FillDirection.Horizontal, 8, Enum.VerticalAlignment.Center)
-	self.brandLogo = self:logo(left, spec.logo, 22)
-	self.brandLogo.LayoutOrder = 0
 	self.brandText = self:brand(left, spec.title, 14)
 	self.brandText.LayoutOrder = 1
 	-- Kept for HydraUi compatibility (selectTab writes it); the page header shows the title instead.
