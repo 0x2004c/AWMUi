@@ -1146,13 +1146,16 @@ function Section:addButton(spec)
 	button.MouseLeave:Connect(function()
 		if gradient then
 			gradient.Color = UI.accentSequence()
+		else
+			-- Tweened back: a plain set would be overwritten by a hover tween still running.
+			UI.tween(button, { BackgroundColor3 = Theme.field[1] })
 		end
 		rest()
 	end)
 	button.Activated:Connect(function()
 		Library.fire(spec.callback)
 	end)
-	table.insert(Library.searchIndex, { title = spec.title, tab = self.tab, section = self.title, row = holder, stroke = stroke, restStroke = Theme.line })
+	table.insert(Library.searchIndex, { title = spec.title, tab = self.tab, section = self.title, row = holder, stroke = stroke, restStroke = if variant == "primary" then { WHITE, 1 } else Theme.line })
 	return {
 		row = holder,
 		setTitle = function(text)
@@ -2580,7 +2583,9 @@ function Library.notify(spec)
 	UI.corner(card, 7)
 	UI.stroke(card, Theme.line[2], Theme.line[1])
 	-- Accent edge on the left (the design's border-left: 2px accent).
-	local edge = UI.frame(card, { Name = "Edge", Size = UDim2.new(0, 2, 1, 0), BackgroundColor3 = WHITE, BackgroundTransparency = 0, ZIndex = 2 })
+	-- Inset from the top and bottom so it stays inside the card's rounded corners.
+	local edge = UI.frame(card, { Name = "Edge", Position = UDim2.fromOffset(0, 5), Size = UDim2.new(0, 2, 1, -10), BackgroundColor3 = WHITE, BackgroundTransparency = 0, ZIndex = 2 })
+	UI.corner(edge, 1)
 	UI.gradient(edge, false)
 	-- The timer sits on the card itself; the list layout only arranges the content row.
 	local content = UI.frame(card, { Name = "Content", Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y })
