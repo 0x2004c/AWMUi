@@ -1927,16 +1927,28 @@ function Window:addTab(spec)
 			local header = UI.button(self.tabList, { Name = spec.group, Size = UDim2.new(1, 0, 0, 30), LayoutOrder = self.order })
 			local label = UI.text(header, string.upper(spec.group), 11, "dim", "semibold", {
 				Position = UDim2.fromOffset(10, 0),
-				Size = UDim2.new(1, -10, 1, -6),
+				Size = UDim2.new(1, -32, 1, -6),
 				TextYAlignment = Enum.TextYAlignment.Bottom,
 				TextTruncate = Enum.TextTruncate.AtEnd,
+			})
+			-- Chevron on the right: pointing down while the group is open, right while its tabs are hidden.
+			local chevron = UI.icon(header, "chevron-down", 12, "dim", {
+				AnchorPoint = Vector2.new(1, 1),
+				Position = UDim2.new(1, -8, 1, -6),
 			})
 			function group.paint()
 				header.Visible = not self.compact
 				header.Size = UDim2.new(1, 0, 0, if first then 22 else 30)
 				label.TextColor3 = Theme.dim
+				UI.tint(chevron, Theme.dim)
+				UI.tween(chevron, { Rotation = if group.collapsed then -90 else 0 })
 			end
 			UI.paint(header, group.paint)
+			header.MouseEnter:Connect(function()
+				label.TextColor3 = Theme.sub
+				UI.tint(chevron, Theme.sub)
+			end)
+			header.MouseLeave:Connect(group.paint)
 			header.Activated:Connect(function()
 				group.collapsed = not group.collapsed
 				group.paint()
