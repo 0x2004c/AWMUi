@@ -782,6 +782,205 @@ function Section:addDropdown(flag, spec)
 	return Library.register(flag, element, spec.default or (if multi then {} else nil))
 end
 
+-- Dropdown that opens as a tree (Dex-like): branches fold, leaves are picked; a filter box searches leaves.
+-- spec: title, description, nodes (array or function returning one), default, callback(value),
+-- single (at most one picked leaf per branch: picking one unpicks its siblings).
+-- node: { text, icon, children } for a branch, { text, value } for a leaf; icon = rbxassetid / asset id.
+-- The value is { [leaf value] = true }.
+function Section:addTree(flag, spec)
+	spec = spec or {}
+	local row, control = self:row(spec, CONTROL_W)
+	local field, outline = fieldBox(control, {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.fromScale(1, 0.5),
+		Size = UDim2.fromOffset(CONTROL_W, 28),
+	})
+	local shown = text(field, "", 13, Theme.sub, "regular", {
+		Position = UDim2.fromOffset(10, 0),
+		Size = UDim2.new(1, -32, 1, 0),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	icon(field, "down", 12, Theme.sub, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0) })
+	hover(field, {}, {})
+
+	local element = { open = {} } -- branch text -> unfolded, kept between openings
+	function element.set(value, silent)
+		value = table.clone(type(value) == "table" and value or {})
+		local count = 0
+		for _ in value do
+			count += 1
+		end
+		shown.Text = if count == 0 then "Nenhum" else `{count} selecionado{if count > 1 then "s" else ""}`
+		shown.TextColor3 = if count == 0 then Theme.dim else Theme.text
+		Library.flags[flag] = value
+		if not silent then
+			fire(spec.callback, value)
+		end
+	end
+	field.Activated:Connect(function()
+		outline.Color = Library.accent
+		self.tab.window:openTree(field, spec, element, flag, function()
+			outline.Color = Theme.line
+		end)
+	end)
+	return Library.register(flag, element, spec.default or {})
+end
+
+function Window:openTree(anchor, spec, element, flag, onClose)
+	local width = math.max(240, anchor.AbsoluteSize.X)
+	local height = 260
+	local popover = self:popover(width)
+	self.menuClose = onClose
+	list(popover, Enum.FillDirection.Vertical, 4)
+	local filter = fieldBox(popover, {
+		Size = UDim2.new(1, 0, 0, 28),
+		Text = "",
+		PlaceholderText = "Filtrar...",
+		PlaceholderColor3 = Theme.dim,
+		FontFace = font("regular"),
+		TextSize = 12,
+		TextColor3 = Theme.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ClearTextOnFocus = false,
+		LayoutOrder = 1,
+	})
+	pad(filter, 8, 8, 0, 0)
+	local scroller = new("ScrollingFrame", {
+		Size = UDim2.new(1, 0, 0, height - 32),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = Theme.off,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+		LayoutOrder = 2,
+	}, popover)
+	list(scroller, Enum.FillDirection.Vertical, 2)
+
+	local nodes = (if type(spec.nodes) == "function" then spec.nodes() else spec.nodes) or {}
+	local function picked(value)
+		return (Library.flags[flag] or {})[value] == true
+	end
+	local function toggleLeaf(branch, leaf)
+		local value = table.clone(Library.flags[flag] or {})
+		if value[leaf.value] then
+			value[leaf.value] = nil
+		else
+			if spec.single and branch then
+				for _, sibling in branch.children or {} do
+					value[sibling.value] = nil
+				end
+			end
+			value[leaf.value] = true
+		end
+		element.set(value)
+	end
+
+	local render
+	local function leafRow(branch, leaf, order, depth)
+		local on = picked(leaf.value)
+		local hit = button(scroller, {
+			Size = UDim2.new(1, 0, 0, 26),
+			LayoutOrder = order,
+			BackgroundColor3 = Library.accent,
+			BackgroundTransparency = if on then Theme.soft else 1,
+		})
+		corner(hit, 6)
+		text(hit, tostring(leaf.text), 12, if on then Theme.text else Theme.sub, "regular", {
+			Position = UDim2.fromOffset(10 + depth * 14, 0),
+			Size = UDim2.new(1, -(36 + depth * 14), 1, 0),
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
+		icon(hit, "check", 12, Library.accent, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Visible = on })
+		hit.Activated:Connect(function()
+			toggleLeaf(branch, leaf)
+			render()
+		end)
+	end
+
+	render = function()
+		for _, child in scroller:GetChildren() do
+			if child:IsA("GuiObject") then
+				child:Destroy()
+			end
+		end
+		local term = string.lower(filter.Text)
+		local order = 0
+		for _, node in nodes do
+			if not node.children then
+				if term == "" or string.find(string.lower(tostring(node.text)), term, 1, true) then
+					order += 1
+					leafRow(nil, node, order, 0)
+				end
+				continue
+			end
+			local matches = {}
+			for _, leaf in node.children do
+				if term == "" or string.find(string.lower(tostring(leaf.text)), term, 1, true) then
+					table.insert(matches, leaf)
+				end
+			end
+			if term ~= "" and #matches == 0 then
+				continue
+			end
+			local open = term ~= "" or element.open[node.text] == true
+			local count = 0
+			for _, leaf in node.children do
+				if picked(leaf.value) then
+					count += 1
+				end
+			end
+			order += 1
+			local head = button(scroller, { Size = UDim2.new(1, 0, 0, 28), LayoutOrder = order })
+			corner(head, 6)
+			hover(head, { BackgroundTransparency = 1 }, { BackgroundTransparency = 0.97 })
+			local arrow = icon(head, "down", 11, Theme.sub, { Position = UDim2.new(0, 6, 0.5, -5), Rotation = if open then 0 else -90 })
+			arrow.Size = UDim2.fromOffset(11, 11)
+			local x = 22
+			if node.icon then
+				local image = tostring(node.icon)
+				new("ImageLabel", {
+					BackgroundTransparency = 1,
+					Image = if string.match(image, "^%d+$") then "rbxassetid://" .. image else image,
+					ScaleType = Enum.ScaleType.Fit,
+					Position = UDim2.new(0, x, 0.5, -9),
+					Size = UDim2.fromOffset(18, 18),
+				}, head)
+				x += 24
+			end
+			text(head, tostring(node.text), 13, Theme.text, "medium", {
+				Position = UDim2.fromOffset(x, 0),
+				Size = UDim2.new(1, -(x + 40), 1, 0),
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			})
+			if count > 0 then
+				text(head, tostring(count), 11, Library.accent, "monobold", {
+					AnchorPoint = Vector2.new(1, 0),
+					Position = UDim2.new(1, -8, 0, 0),
+					Size = UDim2.new(0, 30, 1, 0),
+					TextXAlignment = Enum.TextXAlignment.Right,
+				})
+			end
+			head.Activated:Connect(function()
+				element.open[node.text] = not element.open[node.text]
+				render()
+			end)
+			if open then
+				for _, leaf in matches do
+					order += 1
+					leafRow(node, leaf, order, 1)
+				end
+			end
+		end
+		if order == 0 then
+			text(scroller, "Nada aqui.", 12, Theme.dim, "regular", { Size = UDim2.new(1, 0, 0, 28), TextXAlignment = Enum.TextXAlignment.Center })
+		end
+	end
+	filter:GetPropertyChangedSignal("Text"):Connect(render)
+	render()
+	self:placePopover(popover, anchor, width, height + 8)
+end
+
 function Section:addInput(flag, spec)
 	spec = spec or {}
 	local _, control = self:row(spec, CONTROL_W)
