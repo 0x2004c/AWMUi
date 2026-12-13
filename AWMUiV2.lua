@@ -756,6 +756,23 @@ function Section:addDropdown(flag, spec)
 	field.Activated:Connect(function()
 		local window = self.tab.window
 		outline.Color = Library.accent
+		if spec.grid and multi then
+			window:openGrid(spec, values(), function(option)
+				return table.find(Library.flags[flag], option) ~= nil
+			end, function(option)
+				local current = table.clone(Library.flags[flag])
+				local at = table.find(current, option)
+				if at then
+					table.remove(current, at)
+				else
+					table.insert(current, option)
+				end
+				element.set(current)
+			end, function()
+				outline.Color = Theme.line
+			end)
+			return
+		end
 		window:openMenu(field, values(), function(option)
 			local current = Library.flags[flag]
 			if multi then
@@ -777,7 +794,7 @@ function Section:addDropdown(flag, spec)
 			end
 		end, multi, function()
 			outline.Color = Theme.line
-		end)
+		end, spec.icons, spec.input)
 	end)
 	return Library.register(flag, element, spec.default or (if multi then {} else nil))
 end
@@ -1395,6 +1412,14 @@ end
 
 function Library.createWindow(spec)
 	spec = spec or {}
+	-- Only one window at a time: a window from an earlier run (this or another hub) is destroyed first,
+	-- which also fires its onUnload so that hub cleans up.
+	local shared = if typeof(getgenv) == "function" then getgenv() else _G
+	local previous = shared.AWMUiActive
+	if previous and previous ~= Library and not previous.unloaded then
+		pcall(previous.destroy)
+	end
+	shared.AWMUiActive = Library
 	if spec.config then
 		Library.folder = `awm/{spec.config}`
 	end
@@ -1415,6 +1440,12 @@ function Library.createWindow(spec)
 
 	local parent = Library.parent
 		or (if typeof(gethui) == "function" then gethui() else Players.LocalPlayer:WaitForChild("PlayerGui"))
+	-- leftovers from runs made before AWMUiActive existed (or whose library errored mid-build)
+	for _, child in parent:GetChildren() do
+		if child.Name == "AWM" and child:IsA("ScreenGui") then
+			child:Destroy()
+		end
+	end
 	self.gui = new("ScreenGui", {
 		Name = "AWM",
 		ResetOnSpawn = false,
@@ -1887,9 +1918,176 @@ function Window:popover(width)
 	return popover
 end
 
--- options: list of strings; isOn(option) -> bool; pick(option); keepOpen for multi select.
-function Window:openMenu(anchor, options, isOn, pick, keepOpen, onClose)
-	local width = math.max(160, anchor.AbsoluteSize.X)
+-- Grid picker (modal card): search box, "n / m selected", two-column cards with icon, title, a colored
+-- subtitle and a checkbox. Multi select, stays open until closed.
+-- cards: option -> { subtitle = string, color = Color3 }; icons: option -> asset id / url / Instance (Model).
+local function drawCardIcon(parent, source, size)
+	if typeof(source) == "Instance" then
+		local viewport = new("ViewportFrame", {
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 8, 0.5, 0),
+			Size = UDim2.fromOffset(size, size),
+			Ambient = Color3.fromRGB(190, 190, 190),
+			LightColor = WHITE,
+		}, parent)
+		local copy = source:Clone()
+		for _, item in copy:GetDescendants() do
+			if item:IsA("LuaSourceContainer") or (item:IsA("BasePart") and (item.Name == "Hitbox" or string.match(item.Name, "^Crack"))) then
+				item:Destroy()
+			end
+		end
+		copy.Parent = viewport
+		local camera = new("Camera", {}, viewport)
+		viewport.CurrentCamera = camera
+		local ok, center, extent = pcall(function()
+			return copy:GetBoundingBox()
+		end)
+		if ok then
+			local distance = math.max(extent.Magnitude * 0.95, 1)
+			camera.CFrame = CFrame.lookAt(center.Position + Vector3.new(1, 0.8, 1).Unit * distance, center.Position)
+		end
+	elseif source then
+		local image = tostring(source)
+		new("ImageLabel", {
+			BackgroundTransparency = 1,
+			Image = if string.match(image, "^%d+$") then "rbxassetid://" .. image else image,
+			ScaleType = Enum.ScaleType.Fit,
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 8, 0.5, 0),
+			Size = UDim2.fromOffset(size, size),
+		}, parent)
+	end
+end
+
+function Window:openGrid(spec, options, isOn, pick, onClose)
+	self:closeMenu()
+	self.overlay.Visible = true
+	self.menuClose = onClose
+	local width = math.min(560, self.gui.AbsoluteSize.X - 24)
+	local height = math.min(440, self.gui.AbsoluteSize.Y - 24)
+	local modal = button(self.overlay, {
+		Name = "GridPicker",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(width, height),
+		BackgroundColor3 = Theme.window,
+		BackgroundTransparency = 0,
+	})
+	corner(modal, 10)
+	stroke(modal, Theme.line)
+	pad(modal, 14, 14, 12, 12)
+	self.menu = modal
+
+	local title = text(modal, spec.title or "Select", 18, Theme.text, "bold", { Size = UDim2.new(1, -200, 0, 28) })
+	local counter = text(modal, "", 13, Theme.sub, "semibold", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -34, 0, 0),
+		Size = UDim2.fromOffset(150, 28),
+		TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	local close = button(modal, {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.fromOffset(26, 26),
+		BackgroundColor3 = Theme.close,
+		BackgroundTransparency = 0,
+	})
+	corner(close, 6)
+	text(close, "X", 13, WHITE, "bold", { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center })
+	close.Activated:Connect(function()
+		self:closeMenu()
+	end)
+
+	local search = fieldBox(modal, {
+		Position = UDim2.fromOffset(0, 36),
+		Size = UDim2.new(1, 0, 0, 30),
+		Text = "",
+		PlaceholderText = "Search...",
+		PlaceholderColor3 = Theme.dim,
+		TextColor3 = Theme.text,
+		TextSize = 13,
+		FontFace = font("semibold"),
+		ClearTextOnFocus = false,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	})
+	pad(search, 10, 10, 0, 0)
+
+	local scroller = new("ScrollingFrame", {
+		Position = UDim2.fromOffset(0, 74),
+		Size = UDim2.new(1, 0, 1, -74),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = Theme.off,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+	}, modal)
+	new("UIGridLayout", {
+		CellSize = UDim2.new(0.5, -4, 0, 54),
+		CellPadding = UDim2.fromOffset(8, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, scroller)
+
+	local cards = {}
+	local function render()
+		local on = 0
+		for option, card in cards do
+			local picked = isOn(option)
+			if picked then
+				on += 1
+			end
+			card.mark.BackgroundColor3 = if picked then Theme.good else Theme.off
+			card.bar.Visible = picked
+			card.stroke.Color = if picked then Theme.good else Theme.line
+		end
+		counter.Text = ("%d / %d selected"):format(on, #options)
+	end
+	for index, option in options do
+		local info = spec.cards and spec.cards[option] or {}
+		local hit = button(scroller, { LayoutOrder = index, BackgroundColor3 = Theme.panel, BackgroundTransparency = 0 })
+		corner(hit, 6)
+		local border = stroke(hit, Theme.line)
+		local bar = frame(hit, { Size = UDim2.new(0, 3, 1, 0), BackgroundColor3 = Theme.good, BackgroundTransparency = 0 })
+		drawCardIcon(hit, spec.icons and spec.icons[option], 38)
+		text(hit, tostring(option), 15, Theme.text, "bold", {
+			Position = UDim2.fromOffset(54, 8),
+			Size = UDim2.new(1, -100, 0, 18),
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
+		text(hit, info.subtitle or "", 12, info.color or Theme.sub, "bold", {
+			Position = UDim2.fromOffset(54, 28),
+			Size = UDim2.new(1, -100, 0, 16),
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
+		local mark = frame(hit, {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -10, 0.5, 0),
+			Size = UDim2.fromOffset(24, 24),
+			BackgroundTransparency = 0,
+		})
+		corner(mark, 4)
+		cards[option] = { hit = hit, mark = mark, bar = bar, stroke = border, search = string.lower(tostring(option) .. " " .. (info.subtitle or "")) }
+		hit.Activated:Connect(function()
+			pick(option)
+			render()
+		end)
+	end
+	search:GetPropertyChangedSignal("Text"):Connect(function()
+		local term = string.lower(search.Text)
+		for _, card in cards do
+			card.hit.Visible = term == "" or string.find(card.search, term, 1, true) ~= nil
+		end
+	end)
+	render()
+	return modal
+end
+
+-- options: list of strings; isOn(option) -> bool; pick(option); keepOpen for multi select;
+-- icons: optional option -> rbxassetid string or asset id, or an Instance (Model) drawn in a ViewportFrame.
+-- input: optional { get(option) -> text, set(option, text), placeholder } adds a text box to each row.
+function Window:openMenu(anchor, options, isOn, pick, keepOpen, onClose, icons, input)
+	local width = math.max(if input then 260 else 160, anchor.AbsoluteSize.X)
 	local popover = self:popover(width)
 	self.menuClose = onClose
 	local height = math.min(#options * 30, 240)
@@ -1921,7 +2119,74 @@ function Window:openMenu(anchor, options, isOn, pick, keepOpen, onClose)
 			Size = UDim2.new(1, -36, 1, 0),
 			TextTruncate = Enum.TextTruncate.AtEnd,
 		})
+		local source = icons and icons[option]
+		if typeof(source) == "Instance" then
+			-- Model como icone: clone dentro de um ViewportFrame com a camera enquadrando o bounding box.
+			-- Hitbox e Crack* sao pecas de gameplay (invisiveis/de dano), ficam de fora.
+			local viewport = new("ViewportFrame", {
+				BackgroundTransparency = 1,
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, 6, 0.5, 0),
+				Size = UDim2.fromOffset(22, 22),
+				Ambient = Color3.fromRGB(190, 190, 190),
+				LightColor = Color3.fromRGB(255, 255, 255),
+			}, hit)
+			local copy = source:Clone()
+			for _, item in copy:GetDescendants() do
+				if item:IsA("LuaSourceContainer") then
+					item:Destroy()
+				elseif item:IsA("BasePart") and (item.Name == "Hitbox" or string.match(item.Name, "^Crack")) then
+					item:Destroy()
+				end
+			end
+			copy.Parent = viewport
+			local camera = new("Camera", {}, viewport)
+			viewport.CurrentCamera = camera
+			local ok, center, size = pcall(function()
+				local cf, extent = copy:GetBoundingBox()
+				return cf, extent
+			end)
+			if ok then
+				local focus = center.Position
+				local distance = math.max(size.Magnitude * 0.95, 1)
+				camera.CFrame = CFrame.lookAt(focus + Vector3.new(1, 0.8, 1).Unit * distance, focus)
+			end
+			label.Position = UDim2.fromOffset(34, 0)
+			label.Size = UDim2.new(1, -62, 1, 0)
+		end
+		local image = typeof(source) ~= "Instance" and source and tostring(source)
+		if image then
+			new("ImageLabel", {
+				BackgroundTransparency = 1,
+				Image = if string.match(image, "^%d+$") then "rbxassetid://" .. image else image,
+				ScaleType = Enum.ScaleType.Fit,
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, 6, 0.5, 0),
+				Size = UDim2.fromOffset(20, 20),
+			}, hit)
+			label.Position = UDim2.fromOffset(32, 0)
+			label.Size = UDim2.new(1, -60, 1, 0)
+		end
 		local check = icon(hit, "check", 12, Library.accent, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0) })
+		if input then
+			label.Size -= UDim2.fromOffset(46, 0)
+			local box = fieldBox(hit, {
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -28, 0.5, 0),
+				Size = UDim2.fromOffset(40, 22),
+				Text = input.get(option),
+				PlaceholderText = input.placeholder or "",
+				PlaceholderColor3 = Theme.dim,
+				TextColor3 = Theme.text,
+				TextSize = 12,
+				FontFace = font("mono"),
+				ClearTextOnFocus = false,
+			})
+			-- On every change: closing the menu destroys the box and FocusLost may not run.
+			box:GetPropertyChangedSignal("Text"):Connect(function()
+				input.set(option, box.Text)
+			end)
+		end
 		rows[option] = { hit = hit, label = label, check = check }
 		hit.MouseEnter:Connect(function()
 			if not isOn(option) then
