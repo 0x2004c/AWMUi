@@ -1490,6 +1490,10 @@ function Library.createWindow(spec)
 	self:buildStats()
 	self:bindInput()
 	self:setXmas(true)
+	-- Starts minimized (launcher pill showing); spec.minimized = false opens it right away.
+	if spec.minimized ~= false then
+		self:setVisible(false)
+	end
 	return self
 end
 
