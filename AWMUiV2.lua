@@ -2627,7 +2627,8 @@ function Window:buildXmas()
 	local function reset(flake, top)
 		flake.x = random:NextNumber()
 		flake.y = if top then -0.02 else random:NextNumber()
-		flake.speed = 0.025 + random:NextNumber() * 0.06 -- fraction of the height per second
+		-- fraction of the height per second; below ~25 px/s the 1px steps of a GuiObject read as stutter
+		flake.speed = 0.045 + random:NextNumber() * 0.06
 		flake.phase = random:NextNumber() * math.pi * 2
 		flake.sway = 0.4 + random:NextNumber()
 	end
@@ -2664,7 +2665,9 @@ function Window:buildXmas()
 	end
 
 	self.snow, self.lights = snow, lights
-	connect(RunService.Heartbeat, function(delta)
+	-- PreRender: positions are written right before the frame is drawn. Heartbeat runs after it, so the flakes
+	-- showed one frame late with an uneven delta, the visible micro stutter.
+	connect(RunService.PreRender, function(delta)
 		if not self.xmas or not self.root.Visible then
 			return
 		end
