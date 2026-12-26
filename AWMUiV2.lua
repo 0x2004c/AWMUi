@@ -44,6 +44,8 @@ local Theme = {
 }
 local SIZE = Vector2.new(860, 560)
 local TITLE_H = 44
+-- layout of assets/xeta-anim.png: 24 frames of 170px in 6 columns, 70ms each (from the source animation)
+local LOGO_FRAMES = { count = 24, columns = 6, size = 170, duration = 0.07 }
 local SIDEBAR_W = 200
 local HEADER_H = 59
 local CONTROL_W = 130
@@ -64,7 +66,15 @@ local TAGS = {
 	risky = { "ARRISCADO", Theme.bad },
 }
 local ACCENT_PRESETS = { rgb(139, 92, 246), rgb(47, 123, 255), rgb(236, 72, 153), rgb(239, 68, 68), rgb(245, 158, 11), rgb(16, 185, 129), WHITE }
-local XMAS_FLAKES = 70
+-- assets/snow-*.png are seamless 512px tiles (real crystals: Wilson Bentley micrographs, public domain).
+-- speed in px/s; far layers are slower, which gives the depth. Offsets are whole pixels, so slow speeds or a
+-- sideways sway read as stutter: keep them falling straight and above ~40 px/s
+local SNOW_TILE = 512
+local SNOW_LAYERS = {
+	{ file = "snow-far.png", speed = 45 },
+	{ file = "snow-mid.png", speed = 70 },
+	{ file = "snow-near.png", speed = 105 },
+}
 local KEY_SHORT = { RightShift = "RShift", LeftShift = "LShift", RightControl = "RCtrl", LeftControl = "LCtrl", RightAlt = "RAlt", LeftAlt = "LAlt" }
 local ASSET_URL = "https://raw.githubusercontent.com/0x2004c/AWMUi/main/assets/"
 
@@ -191,7 +201,18 @@ local Library = {
 	dragging = nil, -- function(point) while a slider, picker or the window is held
 	window = nil,
 	parent = nil, -- optional ScreenGui parent override (Studio previews)
+	onError = nil, -- optional function(message): takes the errors of the window and of its callbacks
 }
+
+local function guard(callback)
+	return function(...)
+		if Library.onError then
+			xpcall(callback, Library.onError, ...)
+		else
+			callback(...)
+		end
+	end
+end
 
 -- Instance helpers --------------------------------------------------------------------------------
 
@@ -282,14 +303,14 @@ local function tween(object, properties, info)
 end
 
 local function connect(signal, callback)
-	local connection = signal:Connect(callback)
+	local connection = signal:Connect(guard(callback))
 	table.insert(Library.connections, connection)
 	return connection
 end
 
 local function fire(callback, ...)
 	if callback then
-		task.spawn(callback, ...)
+		task.spawn(guard(callback), ...)
 	end
 end
 
@@ -332,12 +353,12 @@ local function isPress(input)
 end
 
 local function hover(object, rest, over)
-	object.MouseEnter:Connect(function()
+	object.MouseEnter:Connect(guard(function()
 		tween(object, over)
-	end)
-	object.MouseLeave:Connect(function()
+	end))
+	object.MouseLeave:Connect(guard(function()
 		tween(object, rest)
-	end)
+	end))
 end
 
 -- Flags and storage ------------------------------------------------------------------------------
@@ -407,12 +428,12 @@ function Library.changed()
 		return
 	end
 	Library.saveQueued = true
-	task.delay(AUTOSAVE_DELAY, function()
+	task.delay(AUTOSAVE_DELAY, guard(function()
 		Library.saveQueued = false
 		if not Library.unloaded then
 			writeJson("autosave", snapshot())
 		end
-	end)
+	end))
 end
 
 -- Call once after every tab is built: applies the last session's values, then starts auto saving.
@@ -606,9 +627,9 @@ function Section:addToggle(flag, spec)
 			fire(spec.callback, value)
 		end
 	end
-	row.Activated:Connect(function()
+	row.Activated:Connect(guard(function()
 		element.set(not Library.flags[flag])
-	end)
+	end))
 	return Library.register(flag, element, spec.default == true)
 end
 
@@ -690,7 +711,7 @@ function Section:addSlider(flag, spec)
 			fire(spec.callback, value)
 		end
 	end
-	track.InputBegan:Connect(function(input)
+	track.InputBegan:Connect(guard(function(input)
 		if not isPress(input) then
 			return
 		end
@@ -700,14 +721,14 @@ function Section:addSlider(flag, spec)
 		end
 		Library.dragging = move
 		move(pointer(input))
-	end)
-	box.Focused:Connect(function()
+	end))
+	box.Focused:Connect(guard(function()
 		box.Text = tostring(Library.flags[flag])
-	end)
-	box.FocusLost:Connect(function()
+	end))
+	box.FocusLost:Connect(guard(function()
 		local typed = tonumber(string.match(box.Text, "[-%d%.]+"))
 		element.set(typed or Library.flags[flag])
-	end)
+	end))
 	return Library.register(flag, element, spec.default or min)
 end
 
@@ -753,7 +774,7 @@ function Section:addDropdown(flag, spec)
 	function element.refresh(newValues)
 		spec.values = newValues
 	end
-	field.Activated:Connect(function()
+	field.Activated:Connect(guard(function()
 		local window = self.tab.window
 		outline.Color = Library.accent
 		if spec.grid and multi then
@@ -795,7 +816,7 @@ function Section:addDropdown(flag, spec)
 		end, multi, function()
 			outline.Color = Theme.line
 		end, spec.icons, spec.input)
-	end)
+	end))
 	return Library.register(flag, element, spec.default or (if multi then {} else nil))
 end
 
@@ -834,12 +855,12 @@ function Section:addTree(flag, spec)
 			fire(spec.callback, value)
 		end
 	end
-	field.Activated:Connect(function()
+	field.Activated:Connect(guard(function()
 		outline.Color = Library.accent
 		self.tab.window:openTree(field, spec, element, flag, function()
 			outline.Color = Theme.line
 		end)
-	end)
+	end))
 	return Library.register(flag, element, spec.default or {})
 end
 
@@ -909,10 +930,10 @@ function Window:openTree(anchor, spec, element, flag, onClose)
 			TextTruncate = Enum.TextTruncate.AtEnd,
 		})
 		icon(hit, "check", 12, Library.accent, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Visible = on })
-		hit.Activated:Connect(function()
+		hit.Activated:Connect(guard(function()
 			toggleLeaf(branch, leaf)
 			render()
-		end)
+		end))
 	end
 
 	render = function()
@@ -978,10 +999,10 @@ function Window:openTree(anchor, spec, element, flag, onClose)
 					TextXAlignment = Enum.TextXAlignment.Right,
 				})
 			end
-			head.Activated:Connect(function()
+			head.Activated:Connect(guard(function()
 				element.open[node.text] = not element.open[node.text]
 				render()
-			end)
+			end))
 			if open then
 				for _, leaf in matches do
 					order += 1
@@ -993,7 +1014,7 @@ function Window:openTree(anchor, spec, element, flag, onClose)
 			text(scroller, "Nada aqui.", 12, Theme.dim, "regular", { Size = UDim2.new(1, 0, 0, 28), TextXAlignment = Enum.TextXAlignment.Center })
 		end
 	end
-	filter:GetPropertyChangedSignal("Text"):Connect(render)
+	filter:GetPropertyChangedSignal("Text"):Connect(guard(render))
 	render()
 	self:placePopover(popover, anchor, width, height + 8)
 end
@@ -1016,9 +1037,9 @@ function Section:addInput(flag, spec)
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 	pad(box, 10)
-	box.Focused:Connect(function()
+	box.Focused:Connect(guard(function()
 		outline.Color = Library.accent
-	end)
+	end))
 	local element = {}
 	function element.set(value, silent)
 		value = if value == nil then "" else tostring(value)
@@ -1028,10 +1049,10 @@ function Section:addInput(flag, spec)
 			fire(spec.callback, value)
 		end
 	end
-	box.FocusLost:Connect(function()
+	box.FocusLost:Connect(guard(function()
 		outline.Color = Theme.line
 		element.set(box.Text)
-	end)
+	end))
 	return Library.register(flag, element, spec.default or "")
 end
 
@@ -1062,7 +1083,7 @@ function Section:addKeybind(flag, spec)
 			fire(spec.changed, value)
 		end
 	end
-	key.Activated:Connect(function()
+	key.Activated:Connect(guard(function()
 		label.Text = "..."
 		label.TextColor3 = Library.accent
 		outline.Color = Library.accent
@@ -1074,7 +1095,7 @@ function Section:addKeybind(flag, spec)
 			outline.Color = Theme.line
 			element.set(if keyCode == Enum.KeyCode.Escape then "None" else keyCode.Name)
 		end
-	end)
+	end))
 	Library.keybinds[flag] = spec
 	return Library.register(flag, element, spec.default)
 end
@@ -1109,11 +1130,11 @@ function Section:addColor(flag, spec)
 			fire(spec.callback, value)
 		end
 	end
-	swatch.Activated:Connect(function()
+	swatch.Activated:Connect(guard(function()
 		self.tab.window:openColor(swatch, Library.flags[flag], function(color)
 			element.set(color)
 		end)
-	end)
+	end))
 	return Library.register(flag, element, spec.default or Library.accent)
 end
 
@@ -1145,27 +1166,27 @@ function Section:addButton(spec)
 		accentGradient(action, 90)
 		hover(action, { BackgroundTransparency = 0 }, { BackgroundTransparency = 0.1 })
 	elseif variant == "danger" then
-		action.MouseEnter:Connect(function()
+		action.MouseEnter:Connect(guard(function()
 			tween(action, { BackgroundColor3 = Theme.field:Lerp(Theme.bad, 0.12) })
 			tween(outline, { Color = Theme.bad })
-		end)
-		action.MouseLeave:Connect(function()
+		end))
+		action.MouseLeave:Connect(guard(function()
 			tween(action, { BackgroundColor3 = Theme.field })
 			tween(outline, { Color = Theme.line })
-		end)
+		end))
 	else
-		action.MouseEnter:Connect(function()
+		action.MouseEnter:Connect(guard(function()
 			tween(action, { BackgroundColor3 = Theme.field:Lerp(Library.accent, 0.13) })
 			tween(outline, { Color = Library.accent })
-		end)
-		action.MouseLeave:Connect(function()
+		end))
+		action.MouseLeave:Connect(guard(function()
 			tween(action, { BackgroundColor3 = Theme.field })
 			tween(outline, { Color = Theme.line })
-		end)
+		end))
 	end
-	action.Activated:Connect(function()
+	action.Activated:Connect(guard(function()
 		fire(spec.callback)
-	end)
+	end))
 	self:index(spec.title, holder)
 	return {
 		setTitle = function(value)
@@ -1316,12 +1337,12 @@ function Tab:addSection(title, iconName, side)
 	list(rows, Enum.FillDirection.Vertical, 0)
 
 	local section = setmetatable({ tab = self, rows = rows, count = count, toggles = {}, order = 0 }, Section)
-	head.Activated:Connect(function()
+	head.Activated:Connect(guard(function()
 		local open = not rows.Visible
 		rows.Visible = open
 		divider.Visible = open
 		tween(chevron, { Rotation = if open then 0 else 180 })
-	end)
+	end))
 	table.insert(self.sections, section)
 	return section
 end
@@ -1427,16 +1448,16 @@ function Library.createWindow(spec)
 		tabs = {},
 		visible = true,
 		order = 0,
-		title = spec.title or "AWM",
-		suffix = spec.suffix or ".GG",
+		title = spec.title or "Xeta",
+		suffix = spec.suffix or "",
 		subtitle = spec.subtitle or "",
 		logos = {},
 		stats = {},
 	}, Window)
 	Library.window = self
-	-- one logo everywhere: the Santa-hat one, static
-	self.baseLogo = spec.logo or repoImage("logo-xmas.png") or repoImage("logo.png")
-	self.xmasLogo = self.baseLogo
+	-- the Christmas one is a sprite sheet (see LOGO_FRAMES); a custom spec.logo is always static
+	self.baseLogo = spec.logo or repoImage("xeta.png")
+	self.xmasLogo = (not spec.logo and repoImage("xeta-anim.png")) or self.baseLogo
 
 	local parent = Library.parent
 		or (if typeof(gethui) == "function" then gethui() else Players.LocalPlayer:WaitForChild("PlayerGui"))
@@ -1475,9 +1496,9 @@ function Library.createWindow(spec)
 	self:buildXmas()
 
 	self.overlay = button(self.gui, { Name = "Overlay", Size = UDim2.fromScale(1, 1), ZIndex = 50, Visible = false })
-	self.overlay.MouseButton1Down:Connect(function()
+	self.overlay.MouseButton1Down:Connect(guard(function()
 		self:closeMenu()
-	end)
+	end))
 	self.toasts = frame(self.gui, {
 		Name = "Toasts",
 		AnchorPoint = Vector2.new(1, 1),
@@ -1537,9 +1558,9 @@ function Window:buildTitlebar()
 		glow.BackgroundColor3 = color
 	end)
 
-	self.titleLogo = self:logo(bar, 30, { Position = UDim2.new(0, 14, 0.5, -15), ZIndex = 2 })
+	self.titleLogo = self:logo(bar, 40, { Position = UDim2.new(0, 10, 0.5, -20), ZIndex = 2 })
 	local brand = text(bar, "", 15, Theme.text, "brand", {
-		Position = UDim2.fromOffset(if self.baseLogo then 54 else 16, 0),
+		Position = UDim2.fromOffset(if self.baseLogo then 56 else 16, 0),
 		Size = UDim2.new(0, 200, 1, 0),
 		RichText = true,
 	})
@@ -1560,15 +1581,15 @@ function Window:buildTitlebar()
 		})
 		corner(hit, 7)
 		local glyphLabel = icon(hit, name, 14, Theme.sub, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) })
-		hit.MouseEnter:Connect(function()
+		hit.MouseEnter:Connect(guard(function()
 			tween(hit, { BackgroundTransparency = if danger then 0 else 0.95 })
 			glyphLabel.TextColor3 = if danger then WHITE else Theme.text
-		end)
-		hit.MouseLeave:Connect(function()
+		end))
+		hit.MouseLeave:Connect(guard(function()
 			tween(hit, { BackgroundTransparency = 1 })
 			glyphLabel.TextColor3 = Theme.sub
-		end)
-		hit.Activated:Connect(callback)
+		end))
+		hit.Activated:Connect(guard(callback))
 	end
 	windowButton("x", -6, true, function()
 		self:confirmUnload()
@@ -1577,7 +1598,7 @@ function Window:buildTitlebar()
 		self:setVisible(false)
 	end)
 
-	bar.InputBegan:Connect(function(input)
+	bar.InputBegan:Connect(guard(function(input)
 		if not isPress(input) then
 			return
 		end
@@ -1587,7 +1608,7 @@ function Window:buildTitlebar()
 			local delta = point - start
 			self.root.Position = origin + UDim2.fromOffset(delta.X, delta.Y)
 		end
-	end)
+	end))
 end
 
 function Window:buildSidebar()
@@ -1628,15 +1649,15 @@ function Window:buildSidebar()
 	})
 	corner(enter, 4)
 	stroke(enter, Theme.line)
-	box.Focused:Connect(function()
+	box.Focused:Connect(guard(function()
 		outline.Color = Library.accent
-	end)
-	box.FocusLost:Connect(function(enterPressed)
+	end))
+	box.FocusLost:Connect(guard(function(enterPressed)
 		outline.Color = Theme.line
 		if enterPressed then
 			self:search(box.Text)
 		end
-	end)
+	end))
 
 	self.nav = new("ScrollingFrame", {
 		Name = "Tabs",
@@ -1738,7 +1759,7 @@ function Window:addTab(spec)
 			rule.Position = UDim2.fromOffset(18 + label.TextBounds.X, 20)
 			rule.Size = UDim2.new(1, -(28 + label.TextBounds.X), 0, 1)
 		end
-		label:GetPropertyChangedSignal("TextBounds"):Connect(place)
+		label:GetPropertyChangedSignal("TextBounds"):Connect(guard(place))
 		place()
 	end
 
@@ -1827,21 +1848,21 @@ function Window:addTab(spec)
 			glyphLabel.TextColor3 = color
 		end
 	end)
-	hit.MouseEnter:Connect(function()
+	hit.MouseEnter:Connect(guard(function()
 		if self.current ~= tab then
 			tween(hit, { BackgroundTransparency = 0.97 })
 			title.TextColor3 = Theme.text
 		end
-	end)
-	hit.MouseLeave:Connect(function()
+	end))
+	hit.MouseLeave:Connect(guard(function()
 		tween(hit, { BackgroundTransparency = 1 })
 		if self.current ~= tab then
 			title.TextColor3 = Theme.sub
 		end
-	end)
-	hit.Activated:Connect(function()
+	end))
+	hit.Activated:Connect(guard(function()
 		self:selectTab(tab)
-	end)
+	end))
 	table.insert(self.tabs, tab)
 	if not self.current then
 		self:selectTab(tab)
@@ -1875,16 +1896,16 @@ function Window:search(term)
 	for _, entry in Library.searchIndex do
 		if string.find(string.lower(entry.title), term, 1, true) and entry.row.Parent then
 			self:selectTab(entry.tab)
-			task.defer(function()
+			task.defer(guard(function()
 				local page = entry.tab.page
 				local offset = entry.row.AbsolutePosition.Y - page.AbsolutePosition.Y + page.CanvasPosition.Y
 				page.CanvasPosition = Vector2.new(0, math.max(0, offset - page.AbsoluteSize.Y / 2))
 				entry.row.BackgroundColor3 = Library.accent
 				entry.row.BackgroundTransparency = Theme.soft
-				task.delay(1.4, function()
+				task.delay(1.4, guard(function()
 					tween(entry.row, { BackgroundTransparency = 1 })
-				end)
-			end)
+				end))
+			end))
 			return
 		end
 	end
@@ -1999,9 +2020,9 @@ function Window:openGrid(spec, options, isOn, pick, onClose)
 	})
 	corner(close, 6)
 	text(close, "X", 13, WHITE, "bold", { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center })
-	close.Activated:Connect(function()
+	close.Activated:Connect(guard(function()
 		self:closeMenu()
-	end)
+	end))
 
 	local search = fieldBox(modal, {
 		Position = UDim2.fromOffset(0, 36),
@@ -2072,17 +2093,17 @@ function Window:openGrid(spec, options, isOn, pick, onClose)
 		})
 		corner(mark, 4)
 		cards[option] = { hit = hit, mark = mark, bar = bar, stroke = border, search = string.lower(tostring(option) .. " " .. (info.subtitle or "")) }
-		hit.Activated:Connect(function()
+		hit.Activated:Connect(guard(function()
 			pick(option)
 			render()
-		end)
+		end))
 	end
-	search:GetPropertyChangedSignal("Text"):Connect(function()
+	search:GetPropertyChangedSignal("Text"):Connect(guard(function()
 		local term = string.lower(search.Text)
 		for _, card in cards do
 			card.hit.Visible = term == "" or string.find(card.search, term, 1, true) ~= nil
 		end
-	end)
+	end))
 	render()
 	return modal
 end
@@ -2187,27 +2208,27 @@ function Window:openMenu(anchor, options, isOn, pick, keepOpen, onClose, icons, 
 				ClearTextOnFocus = false,
 			})
 			-- On every change: closing the menu destroys the box and FocusLost may not run.
-			box:GetPropertyChangedSignal("Text"):Connect(function()
+			box:GetPropertyChangedSignal("Text"):Connect(guard(function()
 				input.set(option, box.Text)
-			end)
+			end))
 		end
 		rows[option] = { hit = hit, label = label, check = check }
-		hit.MouseEnter:Connect(function()
+		hit.MouseEnter:Connect(guard(function()
 			if not isOn(option) then
 				hit.BackgroundColor3 = WHITE
 				hit.BackgroundTransparency = 0.97
 				label.TextColor3 = Theme.text
 			end
-		end)
-		hit.MouseLeave:Connect(render)
-		hit.Activated:Connect(function()
+		end))
+		hit.MouseLeave:Connect(guard(render))
+		hit.Activated:Connect(guard(function()
 			pick(option)
 			if keepOpen then
 				render()
 			else
 				self:closeMenu()
 			end
-		end)
+		end))
 	end
 	if #options == 0 then
 		text(scroller, "Nada aqui.", 12, Theme.dim, "regular", { Size = UDim2.new(1, 0, 0, 28), TextXAlignment = Enum.TextXAlignment.Center })
@@ -2269,18 +2290,18 @@ function Window:openColor(anchor, color, pick)
 	for index, preset in ACCENT_PRESETS do
 		local dot = button(presets, { Size = UDim2.fromOffset(18, 18), BackgroundColor3 = preset, BackgroundTransparency = 0, LayoutOrder = index })
 		corner(dot)
-		dot.Activated:Connect(function()
+		dot.Activated:Connect(guard(function()
 			hue, saturation, value = preset:ToHSV()
 			update(true)
-		end)
+		end))
 	end
 	local function drag(object, move)
-		object.InputBegan:Connect(function(input)
+		object.InputBegan:Connect(guard(function(input)
 			if isPress(input) then
 				Library.dragging = move
 				move(pointer(input))
 			end
-		end)
+		end))
 	end
 	drag(square, function(point)
 		saturation = math.clamp((point.X - square.AbsolutePosition.X) / square.AbsoluteSize.X, 0, 1)
@@ -2361,22 +2382,22 @@ function Window:dialog(spec)
 			new("UIGradient", { Rotation = 90, Color = ColorSequence.new(lighter(Library.accent), Library.accent) }, action)
 		end
 		local hoverColor = if variant == "danger" then Theme.bad else Library.accent
-		action.MouseEnter:Connect(function()
+		action.MouseEnter:Connect(guard(function()
 			if variant ~= "primary" then
 				outline.Color = hoverColor
 			end
-		end)
-		action.MouseLeave:Connect(function()
+		end))
+		action.MouseLeave:Connect(guard(function()
 			outline.Color = Theme.line
-		end)
-		action.Activated:Connect(function()
+		end))
+		action.Activated:Connect(guard(function()
 			scrim:Destroy()
 			fire(choice.callback)
-		end)
+		end))
 	end
-	scrim.Activated:Connect(function()
+	scrim.Activated:Connect(guard(function()
 		scrim:Destroy()
-	end)
+	end))
 	return scrim
 end
 
@@ -2453,11 +2474,11 @@ function Library.notify(spec)
 		BackgroundTransparency = 0,
 	})
 	tween(timer, { Size = UDim2.new(0, 0, 0, 2) }, TweenInfo.new(duration, Enum.EasingStyle.Linear))
-	task.delay(duration, function()
+	task.delay(duration, guard(function()
 		if toast.Parent then
 			toast:Destroy()
 		end
-	end)
+	end))
 end
 
 -- Launcher and stats ---------------------------------------------------------------------------------
@@ -2477,7 +2498,7 @@ function Window:buildLauncher()
 	local outline = stroke(launcher, Theme.line)
 	pad(launcher, 10, 8)
 	list(launcher, Enum.FillDirection.Horizontal, 10, Enum.VerticalAlignment.Center)
-	local logo = self:logo(launcher, 30, { LayoutOrder = 1 })
+	local logo = self:logo(launcher, 36, { LayoutOrder = 1 })
 	logo.Visible = self.baseLogo ~= nil
 	local names = frame(launcher, { Size = UDim2.fromOffset(0, 30), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 2 })
 	list(names, Enum.FillDirection.Vertical, 0, Enum.VerticalAlignment.Center)
@@ -2512,15 +2533,15 @@ function Window:buildLauncher()
 	list(open, Enum.FillDirection.Horizontal, 6, Enum.VerticalAlignment.Center)
 	text(open, "Abrir", 12, WHITE, "semibold", { Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X })
 	icon(open, "down", 14, WHITE, { LayoutOrder = 2 })
-	launcher.MouseEnter:Connect(function()
+	launcher.MouseEnter:Connect(guard(function()
 		outline.Color = Library.accent
-	end)
-	launcher.MouseLeave:Connect(function()
+	end))
+	launcher.MouseLeave:Connect(guard(function()
 		outline.Color = Theme.line
-	end)
-	launcher.Activated:Connect(function()
+	end))
+	launcher.Activated:Connect(guard(function()
 		self:setVisible(true)
-	end)
+	end))
 	self.launcher = launcher
 	self:updateLauncher()
 end
@@ -2572,6 +2593,17 @@ function Window:buildStats()
 	pad(bar, 6)
 	list(bar, Enum.FillDirection.Horizontal, 0, Enum.VerticalAlignment.Center)
 	self.statsBar = bar
+	-- full size from 1280x720 up; below that it shrinks with the screen, down to 60% to stay readable
+	local scale = new("UIScale", {}, bar)
+	local camera = workspace.CurrentCamera
+	if camera then
+		local function fit()
+			local viewport = camera.ViewportSize
+			scale.Scale = math.clamp(math.min(viewport.X / 1280, viewport.Y / 720), 0.6, 1)
+		end
+		fit()
+		connect(camera:GetPropertyChangedSignal("ViewportSize"), fit)
+	end
 
 	local frames, fps, last = 0, 0, os.clock()
 	connect(RunService.Heartbeat, function()
@@ -2602,7 +2634,7 @@ function Window:buildStats()
 		local seconds = math.floor(os.clock() - started)
 		return string.format("%d:%02d", seconds // 60, seconds % 60)
 	end, "clock")
-	task.spawn(function()
+	task.spawn(guard(function()
 		while not Library.unloaded do
 			if bar.Visible then
 				for _, stat in self.stats do
@@ -2615,36 +2647,30 @@ function Window:buildStats()
 			end
 			task.wait(STATS_INTERVAL)
 		end
-	end)
+	end))
 end
 
 -- Christmas -----------------------------------------------------------------------------------------
 
 function Window:buildXmas()
-	local snow = frame(self.root, { Name = "Snow", Size = UDim2.fromScale(1, 1), ZIndex = 10 })
-	local flakes = {}
-	local random = Random.new()
-	local function reset(flake, top)
-		flake.x = random:NextNumber()
-		flake.y = if top then -0.02 else random:NextNumber()
-		-- fraction of the height per second; below ~25 px/s the 1px steps of a GuiObject read as stutter
-		flake.speed = 0.045 + random:NextNumber() * 0.06
-		flake.phase = random:NextNumber() * math.pi * 2
-		flake.sway = 0.4 + random:NextNumber()
-	end
-	for _ = 1, XMAS_FLAKES do
-		local big = random:NextNumber() < 0.12
-		local size = if big then random:NextInteger(4, 7) else random:NextInteger(2, 4)
-		local dot = frame(snow, {
-			Size = UDim2.fromOffset(size, size),
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			BackgroundColor3 = rgb(234, 242, 255),
-			BackgroundTransparency = 0.15 + random:NextNumber() * 0.5,
-		})
-		corner(dot)
-		local flake = { dot = dot }
-		reset(flake, false)
-		table.insert(flakes, flake)
+	-- ZIndex 0: behind the sidebar, the cards and the title bar, over the window background
+	local snow = frame(self.root, { Name = "Snow", Size = UDim2.fromScale(1, 1), ZIndex = 0 })
+	local layers = {}
+	for _, spec in SNOW_LAYERS do
+		local image = repoImage(spec.file)
+		if image then
+			local label = new("ImageLabel", {
+				Name = spec.file,
+				BackgroundTransparency = 1,
+				-- one spare tile in each direction, so moving it never uncovers an edge
+				Size = UDim2.new(1, SNOW_TILE * 2, 1, SNOW_TILE),
+				Position = UDim2.fromOffset(-SNOW_TILE, -SNOW_TILE),
+				Image = image,
+				ScaleType = Enum.ScaleType.Tile,
+				TileSize = UDim2.fromOffset(SNOW_TILE, SNOW_TILE),
+			}, snow)
+			table.insert(layers, { label = label, spec = spec })
+		end
 	end
 
 	-- string of lights: assets/lights.png from the repo (432x86, transparent), tiled under the titlebar
@@ -2667,18 +2693,26 @@ function Window:buildXmas()
 	self.snow, self.lights = snow, lights
 	-- PreRender: positions are written right before the frame is drawn. Heartbeat runs after it, so the flakes
 	-- showed one frame late with an uneven delta, the visible micro stutter.
-	connect(RunService.PreRender, function(delta)
+	local shown
+	connect(RunService.PreRender, function()
+		if self.animatedLogo then
+			local index = math.floor(os.clock() / LOGO_FRAMES.duration) % LOGO_FRAMES.count
+			if index ~= shown then
+				shown = index
+				local cell = Vector2.new(index % LOGO_FRAMES.columns, index // LOGO_FRAMES.columns)
+				for _, logo in self.logos do
+					logo.ImageRectOffset = cell * LOGO_FRAMES.size
+				end
+			end
+		end
 		if not self.xmas or not self.root.Visible then
 			return
 		end
 		local now = os.clock()
-		for _, flake in flakes do
-			flake.y += flake.speed * delta
-			if flake.y > 1.02 then
-				reset(flake, true)
-			end
-			local drift = math.sin(now * flake.sway + flake.phase) * 0.008
-			flake.dot.Position = UDim2.fromScale(flake.x + drift, flake.y)
+		for _, layer in layers do
+			local spec = layer.spec
+			local fall = math.floor((now * spec.speed) % SNOW_TILE)
+			layer.label.Position = UDim2.fromOffset(-SNOW_TILE, fall - SNOW_TILE)
 		end
 	end)
 end
@@ -2689,8 +2723,12 @@ function Window:setXmas(on)
 	self.lights.Visible = on and self.lights.Image ~= ""
 	self.titleLogo.Rotation = 0
 	local image = if on then self.xmasLogo else self.baseLogo
+	self.animatedLogo = on and self.xmasLogo ~= self.baseLogo
+	local rect = if self.animatedLogo then Vector2.one * LOGO_FRAMES.size else Vector2.zero
 	for _, logo in self.logos do
 		logo.Image = image or ""
+		logo.ImageRectSize = rect
+		logo.ImageRectOffset = Vector2.zero
 	end
 end
 
@@ -2702,11 +2740,11 @@ function Window:setVisible(visible)
 	self.root.Visible = visible
 	self:updateLauncher()
 	if visible then
-		tween(self.launcher, { Position = LAUNCHER_HIDDEN }, SLIDE).Completed:Connect(function()
+		tween(self.launcher, { Position = LAUNCHER_HIDDEN }, SLIDE).Completed:Connect(guard(function()
 			if self.visible then
 				self.launcher.Visible = false
 			end
-		end)
+		end))
 	else
 		self.launcher.Visible = true
 		tween(self.launcher, { Position = LAUNCHER_SHOWN }, SLIDE)
@@ -2784,9 +2822,9 @@ function Library.addSettingsTab(window, group)
 			onAccent(function(color)
 				ring.Transparency = if color == preset then 0 else 1
 			end)
-			dot.Activated:Connect(function()
+			dot.Activated:Connect(guard(function()
 				accent.set(preset)
-			end)
+			end))
 		end
 	end)
 	interface:addSlider("__opacity", {
@@ -2817,7 +2855,7 @@ function Library.addSettingsTab(window, group)
 	interface:addToggle("__xmas", {
 		title = "Tema de Natal",
 		tag = "new",
-		description = "Neve, luzes e o logo com gorro.",
+		description = "Neve, luzes e o logo animado.",
 		default = true,
 		callback = function(on)
 			window:setXmas(on)

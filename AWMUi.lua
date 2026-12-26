@@ -45,9 +45,6 @@ local function registerFont(ttf, json, name, weight)
 		}))
 		return getcustomasset(json)
 	end)
-	if not ok then
-		warn(`[AWMUi] font {ttf} failed:`, family)
-	end
 	return if ok then family else nil
 end
 
@@ -61,7 +58,7 @@ local function fetchIcons()
 	if not HAS_FONT_FILES or typeof(isfolder) ~= "function" or typeof(makefolder) ~= "function" then
 		return
 	end
-	local ok, problem = pcall(function()
+	pcall(function()
 		if not isfolder("fonts") then
 			makefolder("fonts")
 		end
@@ -80,9 +77,6 @@ local function fetchIcons()
 			writefile("fonts/icons.css", css)
 		end
 	end)
-	if not ok then
-		warn("[AWMUi] icon download failed:", problem)
-	end
 end
 fetchIcons()
 local ICON_FAMILY = registerFont("fonts/hugeicons.ttf", "fonts/Hugeicons.json", "Hugeicons", 400)
@@ -99,9 +93,6 @@ if ICON_FAMILY then
 			end
 		end
 	end
-end
-if next(HugeGlyphs) == nil then
-	warn("[AWMUi] Hugeicons not loaded (fonts/hugeicons.ttf + fonts/icons.css); icons stay blank")
 end
 
 -- The window's look. Colour pairs are { Color3, transparency }.
@@ -209,20 +200,13 @@ local HugeNames = {
 	["wrench"] = "wrench-01",
 	["x"] = "cancel-01",
 }
-local missingGlyphs = {}
-
--- The Hugeicons character for an icon key; "" (and one warning) when the stylesheet lacks it.
+-- The Hugeicons character for an icon key; "" when the stylesheet lacks it.
 local function hugeGlyph(name)
 	if type(name) ~= "string" then
 		return ""
 	end
 	local huge = HugeNames[name] or name
-	local glyph = HugeGlyphs[huge]
-	if not glyph and ICON_FAMILY and not missingGlyphs[huge] then
-		missingGlyphs[huge] = true
-		warn(`[AWMUi] icons.css has no hgi-{huge}`)
-	end
-	return glyph or ""
+	return HugeGlyphs[huge] or ""
 end
 
 local Library = {
@@ -235,7 +219,7 @@ local Library = {
 	searchIndex = {},
 	keybinds = {},
 	accent = Theme.accent,
-	folder = "HidraHub", -- executor workspace folder for profiles and the auto save; createWindow appends spec.config
+	folder = "awm", -- executor workspace folder for profiles and the auto save; createWindow appends spec.config
 	restored = false, -- Library.restore ran; auto saves only start after it
 	saveQueued = false,
 	capturing = false, -- a keybind is waiting for a key
@@ -314,10 +298,7 @@ function Library.repaint()
 	local alive = {}
 	for _, painter in Library.painters do
 		if painter.object.Parent then
-			local ok, problem = pcall(painter.fn)
-			if not ok then
-				warn("[AWMUi] paint", problem)
-			end
+			pcall(painter.fn)
 			table.insert(alive, painter)
 		end
 	end
@@ -718,7 +699,7 @@ function Library.apply(data)
 	end
 end
 
--- Profiles live in <workspace>/HidraHub/profiles when the executor has file functions,
+-- Profiles live in <workspace>/awm/profiles when the executor has file functions,
 -- otherwise only in memory for this session (Studio).
 local Storage = {
 	memory = {},
@@ -750,7 +731,6 @@ function Storage.readAutosave()
 	end
 	local ok, data = pcall(httpService.JSONDecode, httpService, readfile(path))
 	if not ok then
-		warn("[AWMUi] unreadable autosave", data)
 		return nil
 	end
 	return data
@@ -792,7 +772,6 @@ function Storage.read(name)
 	end
 	local ok, data = pcall(httpService.JSONDecode, httpService, readfile(path))
 	if not ok then
-		warn("[AWMUi] unreadable profile", name, data)
 		return nil
 	end
 	return data
@@ -1359,6 +1338,94 @@ function Tab:arrange(compact)
 	for _, section in self.sections do
 		section.frame.Parent = if compact then self.columns[1] else self.columns[section.column]
 	end
+	for _, sub in self.subs or {} do
+		sub:arrange(compact)
+	end
+end
+
+-- Barra de sub-abas no topo da pagina: cada item tem as proprias colunas e so uma aparece por vez.
+-- items: { { title, icon } } ou { "titulo" }. Devolve as sub-abas na mesma ordem; cada uma aceita
+-- addSection e setBadge(nil | "run" | "live").
+function Tab:addSubTabs(items)
+	local tab = self
+	local bar = UI.frame(self.page, { Name = "SubTabs", Size = UDim2.new(1, 0, 0, 34), LayoutOrder = 2, BackgroundTransparency = 0 })
+	local barCorner = UI.corner(bar, Theme.radius.panel)
+	local barStroke = UI.stroke(bar)
+	UI.padding(bar, 4, 4, 4, 4)
+	local layout = UI.list(bar, Enum.FillDirection.Horizontal, 4, Enum.VerticalAlignment.Center)
+	layout.HorizontalFlex = Enum.UIFlexAlignment.Fill
+	self.page.Columns.LayoutOrder = 3
+	self.subs = {}
+	local function paintAll()
+		for _, sub in tab.subs do
+			sub.paint()
+		end
+	end
+	function tab.selectSub(sub)
+		tab.currentSub = sub
+		for _, other in tab.subs do
+			other.columnsFrame.Visible = other == sub
+		end
+		paintAll()
+	end
+	for index, item in items do
+		local title = if type(item) == "table" then item.title or item[1] else item
+		local icon = if type(item) == "table" then item.icon or item[2] else nil
+		local button = UI.button(bar, { Name = title, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = index, BackgroundTransparency = 0 })
+		local corner = UI.corner(button, Theme.radius.tab)
+		local fill = UI.frame(button, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1 })
+		UI.corner(fill, Theme.radius.tab)
+		UI.gradient(fill).Rotation = 0
+		local content = UI.frame(button, { Size = UDim2.fromScale(1, 1), ZIndex = 2 })
+		local list = UI.list(content, Enum.FillDirection.Horizontal, 5, Enum.VerticalAlignment.Center)
+		list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		local glyph = icon and UI.icon(content, icon, 14, "sub", { LayoutOrder = 1, ScaleType = Enum.ScaleType.Fit })
+		local label = UI.text(content, title, 12, "sub", "medium", { Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 2 })
+		local dot = UI.frame(content, { Size = UDim2.fromOffset(7, 7), LayoutOrder = 3, BackgroundTransparency = 0, Visible = false })
+		UI.corner(dot)
+
+		local columns = UI.frame(self.page, { Name = "Columns" .. index, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 3, Visible = false })
+		local columnsList = UI.list(columns, Enum.FillDirection.Horizontal, Theme.gap)
+		local sub = setmetatable({ window = self.window, parent = self, title = `{self.title} › {title}`, page = self.page, sections = {}, columns = {}, weights = { 0, 0 }, columnsFrame = columns }, Tab)
+		for column = 1, 2 do
+			sub.columns[column] = UI.frame(columns, { Name = `Column{column}`, Size = UDim2.new(0.5, -Theme.gap / 2, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = column })
+			UI.list(sub.columns[column], Enum.FillDirection.Vertical, Theme.gap)
+		end
+		function sub.paint()
+			local on = tab.currentSub == sub
+			fill.BackgroundTransparency = if on then 0 else 1
+			button.BackgroundColor3 = Theme.panel[1]
+			button.BackgroundTransparency = 1
+			corner.CornerRadius = UDim.new(0, Theme.radius.tab)
+			label.TextColor3 = if on then WHITE else Theme.sub
+			label.FontFace = UI.font(if on then "semibold" else "medium")
+			if glyph then
+				UI.tint(glyph, if on then WHITE else Theme.sub)
+			end
+			dot.Visible = sub.badge ~= nil
+			dot.BackgroundColor3 = if sub.badge == "run" then Color3.fromRGB(74, 222, 128) else Color3.fromRGB(251, 191, 36)
+		end
+		function sub.setBadge(kind)
+			if sub.badge ~= kind then
+				sub.badge = kind
+				sub.paint()
+			end
+		end
+		UI.paint(button, sub.paint)
+		button.Activated:Connect(function()
+			tab.selectSub(sub)
+		end)
+		sub:arrange(self.window.compact == true)
+		table.insert(self.subs, sub)
+	end
+	UI.paint(bar, function()
+		UI.setFill(bar, Theme.panel)
+		barCorner.CornerRadius = UDim.new(0, Theme.radius.panel)
+		UI.setStroke(barStroke, Theme.panelStroke)
+	end)
+	self.page.Columns.Visible = false
+	tab.selectSub(self.subs[1])
+	return self.subs
 end
 
 -- Sidebar button for this tab.
@@ -1384,12 +1451,11 @@ function Tab:render()
 	UI.tint(self.glyph, if on then Library.accent else Theme.sub)
 end
 
--- The hub logo, downloaded once from this repository into HidraHub/logo.png and shown through
+-- The hub logo, downloaded once from this repository into awm/xeta.png and shown through
 -- getcustomasset (no Roblox upload needed). nil when the executor can't (Studio, no file functions).
 local ASSET_URL = "https://raw.githubusercontent.com/0x2004c/AWMUi/main/assets/"
--- Same picture as HydraUi's logo-v4 (the AWM logo), so the cached file is shared. Bump the name when the
--- logo changes, or a cached copy keeps showing the old picture.
-local LOGO_FILE = "HidraHub/logo-v4.png"
+-- The Xeta mark. Bump the name when the logo changes, or a cached copy keeps showing the old picture.
+local LOGO_FILE = "awm/xeta.png"
 
 -- A repository image cached in the workspace and shown through getcustomasset; nil when the executor
 -- can't (Studio, no file functions) or the download is not a PNG.
@@ -1399,8 +1465,8 @@ local function repositoryImage(name, file)
 	end
 	local ok, asset = pcall(function()
 		if not isfile(file) then
-			if not isfolder("HidraHub") then
-				makefolder("HidraHub")
+			if not isfolder("awm") then
+				makefolder("awm")
 			end
 			local data = game:HttpGet(ASSET_URL .. name)
 			if #data < 100 or data:sub(2, 4) ~= "PNG" then
@@ -1414,11 +1480,11 @@ local function repositoryImage(name, file)
 end
 
 function Library.defaultLogo()
-	return repositoryImage("logo.png", LOGO_FILE)
+	return repositoryImage("xeta.png", LOGO_FILE)
 end
 
 -- spec: title, subtitle, logo (image content id, optional; default: the repository's logo), menuKey (KeyCode name),
--- config (folder name under HidraHub/ for this hub's profiles and auto save, optional)
+-- config (folder name under awm/ for this hub's profiles and auto save, optional)
 function Library.createWindow(spec)
 	local guiParent = if typeof(gethui) == "function" then gethui() else localPlayer:WaitForChild("PlayerGui")
 	local self = setmetatable({
@@ -1437,7 +1503,7 @@ function Library.createWindow(spec)
 	end
 	Library.flags.__menuKey = spec.menuKey or "RightShift"
 	if spec.config then
-		Library.folder = `HidraHub/{spec.config}`
+		Library.folder = `awm/{spec.config}`
 	end
 
 	self.gui = UI.new("ScreenGui", {
@@ -1701,7 +1767,7 @@ function Window:brand(parent, title, size)
 	local holder = UI.frame(parent, { Name = "Brand", Size = UDim2.fromOffset(0, size + 6), AutomaticSize = Enum.AutomaticSize.X })
 	UI.list(holder, Enum.FillDirection.Horizontal, 0, Enum.VerticalAlignment.Center)
 	UI.text(holder, title, size, "text", "title", { Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 1 })
-	local suffix = UI.text(holder, self.spec.brandSuffix or ".GG", size, WHITE, "title", { Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 2 })
+	local suffix = UI.text(holder, self.spec.brandSuffix or "", size, WHITE, "title", { Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 2 })
 	UI.accent(suffix, "TextColor3")
 	return holder
 end
@@ -2495,7 +2561,11 @@ end
 function Window:reveal(entry)
 	self:closePopover()
 	self.searchBox.Text = ""
-	self:selectTab(entry.tab)
+	local owner = entry.tab.parent or entry.tab
+	if entry.tab.parent then
+		owner.selectSub(entry.tab)
+	end
+	self:selectTab(owner)
 	task.defer(function()
 		local page = entry.tab.page
 		local offset = (entry.row.AbsolutePosition.Y - page.AbsolutePosition.Y) / self.scale.Scale + page.CanvasPosition.Y - 40
