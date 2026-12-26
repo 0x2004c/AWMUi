@@ -214,6 +214,253 @@ local function guard(callback)
 	end
 end
 
+-- Translation ------------------------------------------------------------------------------------
+
+-- Interface text is written in English and translated on screen. LocalizationService only translates what a
+-- LocalizationTable holds, so the strings ship here; "#" stands for any number.
+do
+	local LocalizationService = cloneref(game:GetService("LocalizationService"))
+	local LOCALES = { "pt-br", "es-es", "fr-fr", "de-de", "ru-ru", "id-id" }
+	local NAMES = { "Português", "Español", "Français", "Deutsch", "Русский", "Bahasa Indonesia" }
+	-- English, then one column per entry of LOCALES.
+	local STRINGS = {
+		{ "Search...", "Buscar...", "Buscar...", "Rechercher...", "Suchen...", "Поиск...", "Cari..." },
+		{ "Filter...", "Filtrar...", "Filtrar...", "Filtrer...", "Filtern...", "Фильтр...", "Saring..." },
+		{ "Nothing here.", "Nada aqui.", "Nada aquí.", "Rien ici.", "Hier ist nichts.", "Здесь пусто.", "Tidak ada apa-apa." },
+		{ "Search", "Busca", "Búsqueda", "Recherche", "Suche", "Поиск", "Pencarian" },
+		{ "No matches.", "Nada encontrado.", "Sin resultados.", "Aucun résultat.", "Keine Treffer.", "Ничего не найдено.", "Tidak ada hasil." },
+		{ "None", "Nenhum", "Ninguno", "Aucun", "Keine", "Нет", "Tidak ada" },
+		{ "# selected", "# selecionado(s)", "# seleccionado(s)", "# sélectionné(s)", "# ausgewählt", "Выбрано: #", "# dipilih" },
+		{ "# / # selected", "# / # selecionados", "# / # seleccionados", "# / # sélectionnés", "# / # ausgewählt", "Выбрано # / #", "# / # dipilih" },
+		{ "Unload hub?", "Descarregar o hub?", "¿Descargar el hub?", "Décharger le hub ?", "Hub entladen?", "Выгрузить хаб?", "Lepas hub?" },
+		{ "Every feature stops and the window is removed.", "Todas as funções param e a janela é removida.", "Todas las funciones se detienen y la ventana se cierra.", "Toutes les fonctions s'arrêtent et la fenêtre est supprimée.", "Alle Funktionen stoppen und das Fenster wird entfernt.", "Все функции остановятся, окно будет закрыто.", "Semua fitur berhenti dan jendela dihapus." },
+		{ "Cancel", "Cancelar", "Cancelar", "Annuler", "Abbrechen", "Отмена", "Batal" },
+		{ "Unload", "Descarregar", "Descargar", "Décharger", "Entladen", "Выгрузить", "Lepas" },
+		{ "Open", "Abrir", "Abrir", "Ouvrir", "Öffnen", "Открыть", "Buka" },
+		{ "Players", "Jogadores", "Jugadores", "Joueurs", "Spieler", "Игроки", "Pemain" },
+		{ "Time", "Tempo", "Tiempo", "Temps", "Zeit", "Время", "Waktu" },
+		{ "Settings", "Configurações", "Ajustes", "Paramètres", "Einstellungen", "Настройки", "Pengaturan" },
+		{ "Interface, shortcuts and saved profiles.", "Interface, atalhos e perfis salvos.", "Interfaz, atajos y perfiles guardados.", "Interface, raccourcis et profils enregistrés.", "Oberfläche, Tasten und gespeicherte Profile.", "Интерфейс, клавиши и сохранённые профили.", "Antarmuka, pintasan, dan profil tersimpan." },
+		{ "Interface", "Interface", "Interfaz", "Interface", "Oberfläche", "Интерфейс", "Antarmuka" },
+		{ "Menu key", "Tecla do menu", "Tecla del menú", "Touche du menu", "Menütaste", "Клавиша меню", "Tombol menu" },
+		{ "Shows or hides the window.", "Mostra ou esconde a janela.", "Muestra u oculta la ventana.", "Affiche ou masque la fenêtre.", "Zeigt oder versteckt das Fenster.", "Показывает или скрывает окно.", "Menampilkan atau menyembunyikan jendela." },
+		{ "Accent color", "Cor de destaque", "Color de acento", "Couleur d'accent", "Akzentfarbe", "Цвет акцента", "Warna aksen" },
+		{ "Presets", "Predefinidas", "Predefinidos", "Préréglages", "Vorlagen", "Наборы", "Preset" },
+		{ "Background opacity", "Opacidade do fundo", "Opacidad del fondo", "Opacité du fond", "Hintergrunddeckkraft", "Прозрачность фона", "Opasitas latar" },
+		{ "Blur background", "Desfocar fundo", "Desenfocar fondo", "Flouter le fond", "Hintergrund weichzeichnen", "Размыть фон", "Buramkan latar" },
+		{ "Blurs the game while the window is open.", "Borra o jogo com a janela aberta.", "Desenfoca el juego con la ventana abierta.", "Floute le jeu quand la fenêtre est ouverte.", "Verwischt das Spiel bei offenem Fenster.", "Размывает игру, пока окно открыто.", "Memburamkan game saat jendela terbuka." },
+		{ "Status bar", "Barra de status", "Barra de estado", "Barre d'état", "Statusleiste", "Строка состояния", "Bilah status" },
+		{ "FPS, ping and more on screen.", "FPS, ping e mais na tela.", "FPS, ping y más en pantalla.", "FPS, ping et plus à l'écran.", "FPS, Ping und mehr auf dem Bildschirm.", "FPS, пинг и другое на экране.", "FPS, ping, dan lainnya di layar." },
+		{ "Christmas theme", "Tema de Natal", "Tema navideño", "Thème de Noël", "Weihnachtsdesign", "Новогодняя тема", "Tema Natal" },
+		{ "Snow, lights and the animated logo.", "Neve, luzes e o logo animado.", "Nieve, luces y el logo animado.", "Neige, lumières et logo animé.", "Schnee, Lichter und animiertes Logo.", "Снег, огни и анимированный логотип.", "Salju, lampu, dan logo animasi." },
+		{ "Profiles", "Perfis", "Perfiles", "Profils", "Profile", "Профили", "Profil" },
+		{ "Profile name", "Nome do perfil", "Nombre del perfil", "Nom du profil", "Profilname", "Имя профиля", "Nama profil" },
+		{ "my profile", "meu perfil", "mi perfil", "mon profil", "mein Profil", "мой профиль", "profil saya" },
+		{ "Save profile", "Salvar perfil", "Guardar perfil", "Enregistrer le profil", "Profil speichern", "Сохранить профиль", "Simpan profil" },
+		{ "Type a name first.", "Digite um nome primeiro.", "Escribe un nombre primero.", "Saisissez d'abord un nom.", "Gib zuerst einen Namen ein.", "Сначала введите имя.", "Ketik nama dulu." },
+		{ "Profile saved", "Perfil salvo", "Perfil guardado", "Profil enregistré", "Profil gespeichert", "Профиль сохранён", "Profil disimpan" },
+		{ "Load profile", "Carregar perfil", "Cargar perfil", "Charger le profil", "Profil laden", "Загрузить профиль", "Muat profil" },
+		{ "Profile loaded", "Perfil carregado", "Perfil cargado", "Profil chargé", "Profil geladen", "Профиль загружен", "Profil dimuat" },
+		{ "Profile not found.", "Perfil não encontrado.", "Perfil no encontrado.", "Profil introuvable.", "Profil nicht gefunden.", "Профиль не найден.", "Profil tidak ditemukan." },
+		{ "Session", "Sessão", "Sesión", "Session", "Sitzung", "Сессия", "Sesi" },
+		{ "Unload hub", "Descarregar hub", "Descargar hub", "Décharger le hub", "Hub entladen", "Выгрузить хаб", "Lepas hub" },
+		{ "Other", "Outros", "Otros", "Autres", "Sonstiges", "Прочее", "Lainnya" },
+		{ "Main", "Principal", "Principal", "Principal", "Hauptmenü", "Главное", "Utama" },
+		{ "MAIN", "PRINCIPAL", "PRINCIPAL", "PRINCIPAL", "HAUPTMENÜ", "ГЛАВНОЕ", "UTAMA" },
+		{ "OTHER", "OUTROS", "OTROS", "AUTRES", "SONSTIGES", "ПРОЧЕЕ", "LAINNYA" },
+		{ "Language", "Idioma", "Idioma", "Langue", "Sprache", "Язык", "Bahasa" },
+		{ "Status", "Status", "Estado", "Statut", "Status", "Статус", "Status" },
+		{ "Farm", "Farm", "Farmeo", "Farm", "Farmen", "Фарм", "Farm" },
+		{ "Kaitun", "Kaitun", "Kaitun", "Kaitun", "Kaitun", "Кайтун", "Kaitun" },
+		{ "Spins", "Giros", "Tiradas", "Tirages", "Drehungen", "Крутки", "Putaran" },
+		{ "Styles", "Estilos", "Estilos", "Styles", "Stile", "Стили", "Gaya" },
+		{ "Abilities", "Habilidades", "Habilidades", "Capacités", "Fähigkeiten", "Способности", "Kemampuan" },
+		{ "Style", "Estilo", "Estilo", "Style", "Stil", "Стиль", "Gaya" },
+		{ "Ability", "Habilidade", "Habilidad", "Capacité", "Fähigkeit", "Способность", "Kemampuan" },
+		{ "Level farm", "Farm de nível", "Farmeo de nivel", "Farm de niveau", "Level-Farm", "Фарм уровня", "Farm level" },
+		{ "Stop at level", "Parar no nível", "Parar en el nivel", "Arrêter au niveau", "Bei Level stoppen", "Остановить на уровне", "Berhenti di level" },
+		{ "# = never stop.", "# = nunca parar.", "# = no parar nunca.", "# = ne jamais arrêter.", "# = nie stoppen.", "# = не останавливать.", "# = jangan berhenti." },
+		{ "# = off.", "# = desligado.", "# = desactivado.", "# = désactivé.", "# = aus.", "# = выкл.", "# = mati." },
+		{ "Rewards", "Recompensas", "Recompensas", "Récompenses", "Belohnungen", "Награды", "Hadiah" },
+		{ "Claim level rewards", "Coletar prêmios de nível", "Reclamar premios de nivel", "Réclamer les récompenses de niveau", "Level-Belohnungen abholen", "Забирать награды за уровень", "Klaim hadiah level" },
+		{ "Redeem codes", "Resgatar códigos", "Canjear códigos", "Utiliser les codes", "Codes einlösen", "Вводить коды", "Tukar kode" },
+		{ "Requires level #.", "Requer nível #.", "Requiere nivel #.", "Niveau # requis.", "Benötigt Level #.", "Нужен уровень #.", "Butuh level #." },
+		{ "Snipe", "Alvo", "Objetivo", "Cible", "Ziel", "Цель", "Target" },
+		{ "State", "Estado", "Estado", "État", "Zustand", "Состояние", "Kondisi" },
+		{ "Auto spin style", "Girar estilo sozinho", "Tirar estilo automático", "Tirage de style auto", "Stil automatisch drehen", "Автокрутка стиля", "Putar gaya otomatis" },
+		{ "Auto spin ability", "Girar habilidade sozinho", "Tirar habilidad automática", "Tirage de capacité auto", "Fähigkeit automatisch drehen", "Автокрутка способности", "Putar kemampuan otomatis" },
+		{ "Lucky spins", "Giros da sorte", "Tiradas de la suerte", "Tirages chanceux", "Glücksdrehungen", "Удачные крутки", "Putaran hoki" },
+		{ "Used last, after the normal spins and Yen.", "Usados por último, depois dos giros normais e do Yen.", "Se usan al final, tras las tiradas normales y el Yen.", "Utilisés en dernier, après les tirages normaux et le Yen.", "Zuletzt genutzt, nach normalen Drehungen und Yen.", "Тратятся последними, после обычных круток и йен.", "Dipakai terakhir, setelah putaran biasa dan Yen." },
+		{ "Spins per batch", "Giros por lote", "Tiradas por tanda", "Tirages par série", "Drehungen pro Durchgang", "Круток за раз", "Putaran per sesi" },
+		{ "Use Yen", "Usar Yen", "Usar Yen", "Utiliser le Yen", "Yen verwenden", "Тратить йены", "Pakai Yen" },
+		{ "When the spins run out, keeps rolling with Yen.", "Quando os giros acabam, continua girando com Yen.", "Cuando se acaban las tiradas, sigue con Yen.", "Quand les tirages sont épuisés, continue avec du Yen.", "Sind die Drehungen leer, geht es mit Yen weiter.", "Когда крутки кончатся, крутит за йены.", "Saat putaran habis, lanjut pakai Yen." },
+		{ "Max Yen", "Yen máximo", "Yen máximo", "Yen max.", "Max. Yen", "Макс. йен", "Yen maks" },
+		{ "Yen it may spend per server, like the spins per batch (# = none).", "Yen que pode gastar por servidor, como os giros por lote (# = nada).", "Yen que puede gastar por servidor, como las tiradas por tanda (# = nada).", "Yen dépensable par serveur, comme les tirages par série (# = rien).", "Yen pro Server, wie Drehungen pro Durchgang (# = keine).", "Сколько йен тратить на сервере, как крутки за раз (# = нисколько).", "Yen yang boleh dipakai per server, seperti putaran per sesi (# = tidak ada)." },
+		{ "Slot #", "Slot #", "Ranura #", "Emplacement #", "Platz #", "Слот #", "Slot #" },
+		{ "# owned", "# seus", "# tuyas", "# possédés", "# vorhanden", "Есть: #", "# dimiliki" },
+		{ "#/# done", "#/# pegos", "#/# logrados", "#/# obtenus", "#/# erledigt", "Готово #/#", "#/# selesai" },
+		{ "Not owned", "Não possui", "No la tienes", "Non possédé", "Nicht vorhanden", "Не куплен", "Belum dimiliki" },
+		{ "saved for other accounts", "salvo para outras contas", "guardado para otras cuentas", "gardé pour d'autres comptes", "für andere Konten gespeichert", "для других аккаунтов", "disimpan untuk akun lain" },
+		{ "Empty", "Vazio", "Vacío", "Vide", "Leer", "Пусто", "Kosong" },
+		{ "nothing yet", "nada ainda", "nada aún", "rien pour l'instant", "noch nichts", "пока пусто", "belum ada" },
+		{ "equipped", "equipado", "equipado", "équipé", "ausgerüstet", "надет", "dipakai" },
+		{ "✓ got it", "✓ pego", "✓ logrado", "✓ obtenu", "✓ erhalten", "✓ есть", "✓ dapat" },
+		{ "# wanted", "# alvo(s)", "# objetivo(s)", "# visé(s)", "# gesucht", "Целей: #", "# diincar" },
+		{ "+ pick", "+ escolher", "+ elegir", "+ choisir", "+ wählen", "+ выбрать", "+ pilih" },
+		{ "+ Add slot", "+ Adicionar slot", "+ Añadir ranura", "+ Ajouter", "+ Platz hinzufügen", "+ Добавить слот", "+ Tambah slot" },
+		{ "− Remove slot", "− Remover slot", "− Quitar ranura", "− Retirer", "− Platz entfernen", "− Убрать слот", "− Hapus slot" },
+		{ "Search name or rarity...", "Buscar nome ou raridade...", "Buscar nombre o rareza...", "Nom ou rareté...", "Name oder Seltenheit...", "Имя или редкость...", "Cari nama atau kelangkaan..." },
+		{ "Pick any number: getting one of them completes the slot", "Escolha quantos quiser: pegar um deles completa o slot", "Elige los que quieras: con uno se completa la ranura", "Choisissez-en plusieurs : en obtenir un suffit", "Beliebig viele wählen: einer davon genügt", "Выберите сколько угодно: хватит одного", "Pilih sebanyak apa pun: dapat satu sudah cukup" },
+		{ "Priority", "Prioridade", "Prioridad", "Priorité", "Priorität", "Приоритет", "Prioritas" },
+		{ "Now", "Agora", "Ahora", "Maintenant", "Jetzt", "Сейчас", "Sekarang" },
+		{ "both", "os dois", "ambos", "les deux", "beides", "оба", "keduanya" },
+		{ "level farm", "farm de nível", "farmeo de nivel", "farm de niveau", "Level-Farm", "фарм уровня", "farm level" },
+		{ "level farm first", "farm de nível primeiro", "primero el nivel", "le niveau d'abord", "erst Level-Farm", "сначала уровень", "farm level dulu" },
+		{ "spinning first", "girando primeiro", "primero las tiradas", "les tirages d'abord", "erst drehen", "сначала крутки", "putar dulu" },
+		{ "waiting for spins", "esperando giros", "esperando tiradas", "en attente de tirages", "wartet auf Drehungen", "ждёт круток", "menunggu putaran" },
+		{ "Server", "Servidor", "Servidor", "Serveur", "Server", "Сервер", "Server" },
+		{ "Server #", "Servidor #", "Servidor #", "Serveur #", "Server #", "Сервер #", "Server #" },
+		{ "Beginner server", "Servidor iniciante", "Servidor de novatos", "Serveur débutant", "Anfängerserver", "Сервер новичков", "Server pemula" },
+		{ "On a regular server, teleports to the beginner one.", "Em um servidor normal, vai para o de iniciante.", "En un servidor normal, va al de novatos.", "Depuis un serveur normal, va au serveur débutant.", "Wechselt vom normalen zum Anfängerserver.", "С обычного сервера переносит на сервер новичков.", "Dari server biasa, pindah ke server pemula." },
+		{ "Private server", "Servidor privado", "Servidor privado", "Serveur privé", "Privatserver", "Приватный сервер", "Server privat" },
+		{ "Paste the link", "Cole o link", "Pega el enlace", "Collez le lien", "Link einfügen", "Вставьте ссылку", "Tempel tautan" },
+		{ "connected", "conectado", "conectado", "connecté", "verbunden", "подключено", "terhubung" },
+		{ "press + and paste a link", "aperte + e cole um link", "pulsa + y pega un enlace", "appuyez sur + et collez un lien", "drücke + und füge einen Link ein", "нажмите + и вставьте ссылку", "tekan + dan tempel tautan" },
+		{ "could not read the server type", "não deu para ler o tipo de servidor", "no se pudo leer el tipo de servidor", "type de serveur illisible", "Servertyp nicht lesbar", "не удалось определить тип сервера", "tipe server tidak terbaca" },
+		{ "servers full or closed", "servidores cheios ou fechados", "servidores llenos o cerrados", "serveurs pleins ou fermés", "Server voll oder geschlossen", "серверы полны или закрыты", "server penuh atau tutup" },
+		{ "Performance", "Desempenho", "Rendimiento", "Performances", "Leistung", "Производительность", "Performa" },
+		{ "Optimizer game", "Otimizar jogo", "Optimizar juego", "Optimiser le jeu", "Spiel optimieren", "Оптимизация игры", "Optimalkan game" },
+		{ "Reduces graphics. Rejoin to restore.", "Reduz os gráficos. Reentre para restaurar.", "Reduce gráficos. Vuelve a entrar para restaurar.", "Réduit les graphismes. Rejoignez pour restaurer.", "Weniger Grafik. Neu beitreten zum Zurücksetzen.", "Снижает графику. Перезайдите для восстановления.", "Grafis dikurangi. Masuk ulang untuk memulihkan." },
+		{ "FPS cap", "Limite de FPS", "Límite de FPS", "Limite de FPS", "FPS-Limit", "Лимит FPS", "Batas FPS" },
+		{ "Optimizer", "Otimizador", "Optimizador", "Optimiseur", "Optimierer", "Оптимизатор", "Pengoptimal" },
+		{ "Level", "Nível", "Nivel", "Niveau", "Level", "Уровень", "Level" },
+		{ "Round", "Rodada", "Ronda", "Manche", "Runde", "Раунд", "Ronde" },
+		{ "Team", "Time", "Equipo", "Équipe", "Team", "Команда", "Tim" },
+		{ "Claimed", "Coletados", "Reclamados", "Réclamés", "Abgeholt", "Получено", "Diklaim" },
+		{ "Gems", "Gemas", "Gemas", "Gemmes", "Edelsteine", "Гемы", "Permata" },
+		{ "Style spins", "Giros de estilo", "Tiradas de estilo", "Tirages de style", "Stil-Drehungen", "Крутки стиля", "Putaran gaya" },
+		{ "Lucky style", "Estilo da sorte", "Estilo de la suerte", "Style chanceux", "Glücks-Stil", "Удачный стиль", "Gaya hoki" },
+		{ "Ability spins", "Giros de habilidade", "Tiradas de habilidad", "Tirages de capacité", "Fähigkeits-Drehungen", "Крутки способностей", "Putaran kemampuan" },
+		{ "Lucky ability", "Habilidade da sorte", "Habilidad de la suerte", "Capacité chanceuse", "Glücks-Fähigkeit", "Удачная способность", "Kemampuan hoki" },
+		{ "off", "desligado", "apagado", "désactivé", "aus", "выкл.", "mati" },
+		{ "none", "nenhum", "ninguno", "aucun", "keins", "нет", "tidak ada" },
+		{ "paused", "pausado", "en pausa", "en pause", "pausiert", "пауза", "dijeda" },
+		{ "playing", "jogando", "jugando", "en jeu", "spielt", "играет", "bermain" },
+		{ "goal hit", "meta atingida", "meta lograda", "objectif atteint", "Ziel erreicht", "цель достигнута", "target tercapai" },
+		{ "joining", "entrando", "entrando", "connexion", "tritt bei", "заходит", "bergabung" },
+		{ "waiting", "esperando", "esperando", "en attente", "wartet", "ждёт", "menunggu" },
+		{ "spinning", "girando", "tirando", "tirage en cours", "dreht", "крутит", "memutar" },
+		{ "rejoining", "reentrando", "reconectando", "reconnexion", "neu verbinden", "перезаход", "masuk ulang" },
+	}
+
+	local translator
+	local states = setmetatable({}, { __mode = "k" })
+
+	local function phrase(value)
+		local numbers = {}
+		local key = string.gsub(value, "%d+", function(number)
+			table.insert(numbers, number)
+			return "#"
+		end)
+		local ok, result = pcall(translator.Translate, translator, game, key)
+		if not ok or result == key then
+			return nil
+		end
+		local index = 0
+		return (string.gsub(result, "#", function()
+			index += 1
+			return numbers[index]
+		end))
+	end
+
+	local function translate(value)
+		if not translator or value == "" then
+			return value
+		end
+		local whole = phrase(value)
+		if whole then
+			return whole
+		end
+		local parts = string.split(value, " · ")
+		for index, part in parts do
+			parts[index] = phrase(part) or part
+		end
+		return table.concat(parts, " · ")
+	end
+
+	local function apply(object)
+		local state = states[object]
+		local value = object[state.property]
+		if value ~= state.shown then
+			state.original = value -- written by the hub, not by us
+		end
+		state.shown = translate(state.original)
+		if state.shown ~= value then
+			object[state.property] = state.shown
+		end
+	end
+
+	local function track(object)
+		-- A TextBox's Text is what the user typed: only its placeholder is ours.
+		local property = if object:IsA("TextBox")
+			then "PlaceholderText"
+			elseif object:IsA("TextLabel") or object:IsA("TextButton") then "Text"
+			else nil
+		if not property or states[object] or (property == "Text" and object.RichText) then
+			return
+		end
+		states[object] = { property = property, original = object[property], shown = object[property] }
+		object:GetPropertyChangedSignal(property):Connect(guard(function()
+			apply(object)
+		end))
+		apply(object)
+	end
+
+	Library.languages = { "English", table.unpack(NAMES) }
+
+	-- The player's Roblox language, when it is one of ours.
+	function Library.defaultLanguage()
+		local prefix = string.sub(LocalizationService.RobloxLocaleId, 1, 2)
+		for index, locale in LOCALES do
+			if string.sub(locale, 1, 2) == prefix then
+				return NAMES[index]
+			end
+		end
+		return "English"
+	end
+
+	function Library.setLanguage(name)
+		local index = table.find(NAMES, name)
+		translator = nil
+		if index then
+			local entries = {}
+			for _, row in STRINGS do
+				table.insert(entries, {
+					Key = "",
+					Source = row[1],
+					Context = "",
+					Example = "",
+					Values = { [LOCALES[index]] = row[index + 1] },
+				})
+			end
+			local source = Instance.new("LocalizationTable")
+			source:SetEntries(entries)
+			translator = source:GetTranslator(LOCALES[index])
+		end
+		for object in states do
+			apply(object)
+		end
+	end
+
+	-- Translates everything under gui, including what is created later.
+	function Library.watch(gui)
+		for _, object in gui:GetDescendants() do
+			track(object)
+		end
+		table.insert(Library.connections, gui.DescendantAdded:Connect(guard(track)))
+	end
+end
+
 -- Instance helpers --------------------------------------------------------------------------------
 
 local function new(class, properties, parent)
@@ -762,9 +1009,9 @@ function Section:addDropdown(flag, spec)
 				table.insert(copy, item)
 			end
 			value = copy
-			shown.Text = if #value > 0 then table.concat(value, ", ") else "Nenhum"
+			shown.Text = if #value > 0 then table.concat(value, ", ") else "None"
 		else
-			shown.Text = if value ~= nil then tostring(value) else "Nenhum"
+			shown.Text = if value ~= nil then tostring(value) else "None"
 		end
 		Library.flags[flag] = value
 		if not silent then
@@ -848,7 +1095,7 @@ function Section:addTree(flag, spec)
 		for _ in value do
 			count += 1
 		end
-		shown.Text = if count == 0 then "Nenhum" else `{count} selecionado{if count > 1 then "s" else ""}`
+		shown.Text = if count == 0 then "None" else `{count} selected`
 		shown.TextColor3 = if count == 0 then Theme.dim else Theme.text
 		Library.flags[flag] = value
 		if not silent then
@@ -873,7 +1120,7 @@ function Window:openTree(anchor, spec, element, flag, onClose)
 	local filter = fieldBox(popover, {
 		Size = UDim2.new(1, 0, 0, 28),
 		Text = "",
-		PlaceholderText = "Filtrar...",
+		PlaceholderText = "Filter...",
 		PlaceholderColor3 = Theme.dim,
 		FontFace = font("regular"),
 		TextSize = 12,
@@ -1011,7 +1258,7 @@ function Window:openTree(anchor, spec, element, flag, onClose)
 			end
 		end
 		if order == 0 then
-			text(scroller, "Nada aqui.", 12, Theme.dim, "regular", { Size = UDim2.new(1, 0, 0, 28), TextXAlignment = Enum.TextXAlignment.Center })
+			text(scroller, "Nothing here.", 12, Theme.dim, "regular", { Size = UDim2.new(1, 0, 0, 28), TextXAlignment = Enum.TextXAlignment.Center })
 		end
 	end
 	filter:GetPropertyChangedSignal("Text"):Connect(guard(render))
@@ -1511,6 +1758,7 @@ function Library.createWindow(spec)
 	self:buildStats()
 	self:bindInput()
 	self:setXmas(true)
+	Library.watch(self.gui)
 	-- Starts minimized (launcher pill showing); spec.minimized = false opens it right away.
 	if spec.minimized ~= false then
 		self:setVisible(false)
@@ -1590,12 +1838,26 @@ function Window:buildTitlebar()
 			glyphLabel.TextColor3 = Theme.sub
 		end))
 		hit.Activated:Connect(guard(callback))
+		return hit
 	end
 	windowButton("x", -6, true, function()
 		self:confirmUnload()
 	end)
 	windowButton("minus", -40, false, function()
 		self:setVisible(false)
+	end)
+	local language = {}
+	function language.set(value)
+		value = if table.find(Library.languages, value) then value else "English"
+		Library.flags.__language = value
+		Library.setLanguage(value)
+	end
+	Library.register("__language", language, Library.defaultLanguage())
+	local globe
+	globe = windowButton("globe-02", -74, false, function()
+		self:openMenu(globe, Library.languages, function(option)
+			return Library.flags.__language == option
+		end, language.set)
 	end)
 
 	bar.InputBegan:Connect(guard(function(input)
@@ -1633,7 +1895,7 @@ function Window:buildSidebar()
 		Position = UDim2.fromOffset(32, 0),
 		Size = UDim2.new(1, -64, 1, 0),
 		Text = "",
-		PlaceholderText = "Buscar...",
+		PlaceholderText = "Search...",
 		PlaceholderColor3 = Theme.dim,
 		TextColor3 = Theme.text,
 		TextSize = 13,
@@ -1909,7 +2171,7 @@ function Window:search(term)
 			return
 		end
 	end
-	Library.notify({ title = "Busca", content = `Nada corresponde a "{term}".`, icon = "search" })
+	Library.notify({ title = "Search", content = "No matches.", icon = "search" })
 end
 
 -- Popovers ------------------------------------------------------------------------------------------
@@ -2231,7 +2493,7 @@ function Window:openMenu(anchor, options, isOn, pick, keepOpen, onClose, icons, 
 		end))
 	end
 	if #options == 0 then
-		text(scroller, "Nada aqui.", 12, Theme.dim, "regular", { Size = UDim2.new(1, 0, 0, 28), TextXAlignment = Enum.TextXAlignment.Center })
+		text(scroller, "Nothing here.", 12, Theme.dim, "regular", { Size = UDim2.new(1, 0, 0, 28), TextXAlignment = Enum.TextXAlignment.Center })
 		scroller.Size = UDim2.new(1, 0, 0, 28)
 		height = 28
 	end
@@ -2403,12 +2665,12 @@ end
 
 function Window:confirmUnload()
 	self:dialog({
-		title = "Descarregar hub?",
-		content = "Todas as funções param e a janela é removida.",
+		title = "Unload hub?",
+		content = "Every feature stops and the window is removed.",
 		icon = "power",
 		buttons = {
-			{ title = "Cancelar" },
-			{ title = "Descarregar", variant = "danger", callback = Library.destroy },
+			{ title = "Cancel" },
+			{ title = "Unload", variant = "danger", callback = Library.destroy },
 		},
 	})
 end
@@ -2531,7 +2793,7 @@ function Window:buildLauncher()
 	accentGradient(open, 90)
 	pad(open, 14)
 	list(open, Enum.FillDirection.Horizontal, 6, Enum.VerticalAlignment.Center)
-	text(open, "Abrir", 12, WHITE, "semibold", { Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X })
+	text(open, "Open", 12, WHITE, "semibold", { Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X })
 	icon(open, "down", 14, WHITE, { LayoutOrder = 2 })
 	launcher.MouseEnter:Connect(guard(function()
 		outline.Color = Library.accent
@@ -2627,10 +2889,10 @@ function Window:buildStats()
 		end
 		return `{ping}ms`, if ping <= 100 then "good" elseif ping <= 200 then "fair" else "bad"
 	end, "wifi")
-	Library.addStat("Jogadores", function()
+	Library.addStat("Players", function()
 		return `{#Players:GetPlayers()}/{Players.MaxPlayers}`
 	end, "users")
-	Library.addStat("Tempo", function()
+	Library.addStat("Time", function()
 		local seconds = math.floor(os.clock() - started)
 		return string.format("%d:%02d", seconds // 60, seconds % 60)
 	end, "clock")
@@ -2800,19 +3062,19 @@ end
 -- Settings ------------------------------------------------------------------------------------------
 
 function Library.addSettingsTab(window, group)
-	local tab = window:addTab({ title = "Settings", icon = "settings", group = group or "Outros", description = "Interface, atalhos e perfis salvos." })
+	local tab = window:addTab({ title = "Settings", icon = "settings", group = group or "Other", description = "Interface, shortcuts and saved profiles." })
 	local interface = tab:addSection("Interface", "sliders", "left")
 	interface:addKeybind("__menuKey", {
-		title = "Tecla do menu",
-		description = "Mostra ou esconde a janela.",
+		title = "Menu key",
+		description = "Shows or hides the window.",
 		default = "RightShift",
 		changed = function()
 			window:updateLauncher()
 		end,
 	})
-	local accent = interface:addColor("__accent", { title = "Cor de destaque", default = Library.accent, callback = Library.setAccent })
+	local accent = interface:addColor("__accent", { title = "Accent color", default = Library.accent, callback = Library.setAccent })
 	interface:addCustom(40, function(holder)
-		text(holder, "Predefinidas", 13, Theme.text, "medium", { Size = UDim2.fromScale(0.4, 1) })
+		text(holder, "Presets", 13, Theme.text, "medium", { Size = UDim2.fromScale(0.4, 1) })
 		local row = frame(holder, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X })
 		list(row, Enum.FillDirection.Horizontal, 7, Enum.VerticalAlignment.Center)
 		for index, preset in ACCENT_PRESETS do
@@ -2828,7 +3090,7 @@ function Library.addSettingsTab(window, group)
 		end
 	end)
 	interface:addSlider("__opacity", {
-		title = "Opacidade do fundo",
+		title = "Background opacity",
 		min = 40,
 		max = 100,
 		default = 100,
@@ -2838,65 +3100,65 @@ function Library.addSettingsTab(window, group)
 		end,
 	})
 	interface:addToggle("__blur", {
-		title = "Desfocar fundo",
-		description = "Borra o jogo com a janela aberta.",
+		title = "Blur background",
+		description = "Blurs the game while the window is open.",
 		callback = function()
 			window:updateBlur()
 		end,
 	})
 	interface:addToggle("__stats", {
-		title = "Barra de status",
-		description = "FPS, ping e mais na tela.",
+		title = "Status bar",
+		description = "FPS, ping and more on screen.",
 		default = true,
 		callback = function(on)
 			window.statsBar.Visible = on
 		end,
 	})
 	interface:addToggle("__xmas", {
-		title = "Tema de Natal",
+		title = "Christmas theme",
 		tag = "new",
-		description = "Neve, luzes e o logo animado.",
+		description = "Snow, lights and the animated logo.",
 		default = true,
 		callback = function(on)
 			window:setXmas(on)
 		end,
 	})
 
-	local profiles = tab:addSection("Perfis", "save", "right")
-	profiles:addInput("__profileName", { title = "Nome do perfil", placeholder = "meu perfil" })
+	local profiles = tab:addSection("Profiles", "save", "right")
+	profiles:addInput("__profileName", { title = "Profile name", placeholder = "my profile" })
 	local function profileName()
 		local name = string.gsub(Library.flags.__profileName or "", "[^%w%-_ ]", "")
 		return if name ~= "" then name else nil
 	end
 	profiles:addButton({
-		title = "Salvar perfil",
+		title = "Save profile",
 		icon = "save",
 		variant = "primary",
 		callback = function()
 			local name = profileName()
 			if not name then
-				Library.notify({ title = "Perfis", content = "Digite um nome primeiro.", icon = "info" })
+				Library.notify({ title = "Profiles", content = "Type a name first.", icon = "info" })
 				return
 			end
 			Library.saveProfile(name)
-			Library.notify({ title = "Perfil salvo", content = name, icon = "check" })
+			Library.notify({ title = "Profile saved", content = name, icon = "check" })
 		end,
 	})
 	profiles:addButton({
-		title = "Carregar perfil",
+		title = "Load profile",
 		icon = "download",
 		callback = function()
 			local name = profileName()
 			if name and Library.loadProfile(name) then
-				Library.notify({ title = "Perfil carregado", content = name, icon = "check" })
+				Library.notify({ title = "Profile loaded", content = name, icon = "check" })
 			else
-				Library.notify({ title = "Perfis", content = "Perfil não encontrado.", icon = "x" })
+				Library.notify({ title = "Profiles", content = "Profile not found.", icon = "x" })
 			end
 		end,
 	})
-	local session = tab:addSection("Sessão", "power", "right")
+	local session = tab:addSection("Session", "power", "right")
 	session:addButton({
-		title = "Descarregar hub",
+		title = "Unload hub",
 		icon = "power",
 		variant = "danger",
 		callback = function()
